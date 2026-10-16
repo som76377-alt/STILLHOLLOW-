@@ -17,7 +17,7 @@ var _camera_pivot: Node3D
 var _camera: Camera3D
 var _footstep_player: AudioStreamPlayer
 var _footstep_streams: Array[AudioStreamWAV] = []
-var _audio_rng := RandomNumberGenerator()
+var _audio_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _pitch: float = 0.0
 var _jump_key_was_down: bool = false
 var _bob_phase: float = 0.0
