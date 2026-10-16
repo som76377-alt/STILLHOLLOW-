@@ -5,7 +5,8 @@ const CHUNK_CELLS: int = 32
 const CHUNK_RADIUS: int = 3
 const TREES_PER_CHUNK: int = 5
 const ROCKS_PER_CHUNK: int = 5
-const GRASS_PER_CHUNK: int = 140
+const GRASS_PER_CHUNK: int = 180
+const TEXTURE_WORLD_SIZE: float = 5.5
 const MAX_CHUNKS_PER_FRAME: int = 1
 
 const PlayerController = preload("res://scripts/player_controller.gd")
@@ -28,6 +29,8 @@ var _rock_materials: Array[StandardMaterial3D] = []
 var _grass_mesh: ArrayMesh
 var _grass_material: ShaderMaterial
 var _terrain_material: ShaderMaterial
+var _grass_texture: Texture2D
+var _path_texture: Texture2D
 
 func _ready() -> void:
 	# A new seed gives each session a different landscape. Noise is sampled in global
@@ -36,18 +39,30 @@ func _ready() -> void:
 	_setup_noise()
 	_create_atmosphere()
 	_setup_vegetation_assets()
-	# Explicit unlit shader makes ground colors independent from shadow maps and lights.
+	# Pixel-art ground textures are sampled in global world coordinates, so tile
+	# scale stays consistent across chunk borders while the sun can light the surface.
+	_grass_texture = load("res://assets/materials/grass_pixel_tile.png") as Texture2D
+	_path_texture = load("res://assets/materials/path_pixel_tile.png") as Texture2D
 	var terrain_shader := Shader.new()
 	terrain_shader.code = """
 shader_type spatial;
-render_mode unshaded, cull_disabled;
+render_mode diffuse_burley, cull_disabled;
+uniform sampler2D grass_texture : source_color, filter_nearest, repeat_enable;
+uniform sampler2D path_texture : source_color, filter_nearest, repeat_enable;
 void fragment() {
-	ALBEDO = COLOR.rgb;
-	ROUGHNESS = 1.0;
+	vec3 grass = texture(grass_texture, UV).rgb;
+	vec3 dirt = texture(path_texture, UV).rgb;
+	float path_mask = smoothstep(0.16, 0.84, COLOR.r);
+	float variation = mix(0.82, 1.13, COLOR.g);
+	vec3 base_color = mix(grass * vec3(0.92, 1.02, 0.78), dirt * vec3(1.0, 0.91, 0.73), path_mask);
+	ALBEDO = base_color * variation;
+	ROUGHNESS = 0.96;
 }
 """
 	_terrain_material = ShaderMaterial.new()
 	_terrain_material.shader = terrain_shader
+	_terrain_material.set_shader_parameter("grass_texture", _grass_texture)
+	_terrain_material.set_shader_parameter("path_texture", _path_texture)
 	_create_player()
 	# Keep the ground directly under the spawn synchronous; nearby terrain streams in.
 	_create_chunk(0, 0)
@@ -74,10 +89,10 @@ func _setup_noise() -> void:
 
 func _create_atmosphere() -> void:
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.10, 0.16, 0.15)
-	sky_material.sky_horizon_color = Color(0.53, 0.61, 0.54)
-	sky_material.ground_bottom_color = Color(0.075, 0.095, 0.075)
-	sky_material.ground_horizon_color = Color(0.39, 0.47, 0.39)
+	sky_material.sky_top_color = Color(0.26, 0.29, 0.48)
+	sky_material.sky_horizon_color = Color(1.0, 0.49, 0.36)
+	sky_material.ground_bottom_color = Color(0.07, 0.085, 0.105)
+	sky_material.ground_horizon_color = Color(0.50, 0.37, 0.34)
 	sky_material.sun_angle_max = 16.0
 	sky_material.use_debanding = true
 	var sky := Sky.new()
@@ -87,11 +102,16 @@ func _create_atmosphere() -> void:
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.68
+	environment.ambient_light_energy = 0.82
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_exposure = 1.0
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.28
+	environment.glow_bloom = 0.08
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.49, 0.58, 0.49)
-	environment.fog_density = 0.005
+	environment.fog_light_color = Color(0.72, 0.48, 0.45)
+	environment.fog_density = 0.0038
 	environment.fog_sky_affect = 0.72
 	var world_environment := WorldEnvironment.new()
 	world_environment.name = "WorldEnvironment"
@@ -101,8 +121,8 @@ func _create_atmosphere() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.name = "LateAfternoonSun"
 	sun.rotation_degrees = Vector3(-43.0, -28.0, 0.0)
-	sun.light_color = Color(1.0, 0.86, 0.69)
-	sun.light_energy = 1.05
+	sun.light_color = Color(1.0, 0.70, 0.43)
+	sun.light_energy = 1.25
 	# Disable shadow-map casting while the terrain renderer is stabilized. The
 	# previous prototype produced enormous black streaks across the visible ground.
 	sun.shadow_enabled = false
@@ -182,7 +202,7 @@ void fragment() {
 	for blade in range(11):
 		var angle := TAU * float(blade) / 11.0 + blade_rng.randf_range(-0.28, 0.28)
 		var direction := Vector3(cos(angle), 0.0, sin(angle))
-		var side := Vector3(-direction.z, 0.0, direction.x) * blade_rng.randf_range(0.025, 0.055)
+		var side := Vector3(-direction.z, 0.0, direction.x) * blade_rng.randf_range(0.045, 0.075)
 		var height := blade_rng.randf_range(0.28, 0.67)
 		var bend := direction * blade_rng.randf_range(0.04, 0.17)
 		var tint: Color = greens[blade_rng.randi_range(0, greens.size() - 1)]
@@ -344,12 +364,12 @@ func _create_terrain_chunk(chunk: Node3D, chunk_x: int, chunk_z: int) -> void:
 			var b := Vector3(x1, heights[z_index * sample_count + x_index + 1], z0)
 			var c := Vector3(x0, heights[(z_index + 1) * sample_count + x_index], z1)
 			var d := Vector3(x1, heights[(z_index + 1) * sample_count + x_index + 1], z1)
-			_add_terrain_vertex(surface, a, colors[z_index * sample_count + x_index], normals[z_index * sample_count + x_index])
-			_add_terrain_vertex(surface, c, colors[(z_index + 1) * sample_count + x_index], normals[(z_index + 1) * sample_count + x_index])
-			_add_terrain_vertex(surface, b, colors[z_index * sample_count + x_index + 1], normals[z_index * sample_count + x_index + 1])
-			_add_terrain_vertex(surface, b, colors[z_index * sample_count + x_index + 1], normals[z_index * sample_count + x_index + 1])
-			_add_terrain_vertex(surface, c, colors[(z_index + 1) * sample_count + x_index], normals[(z_index + 1) * sample_count + x_index])
-			_add_terrain_vertex(surface, d, colors[(z_index + 1) * sample_count + x_index + 1], normals[(z_index + 1) * sample_count + x_index + 1])
+			_add_terrain_vertex(surface, a, colors[z_index * sample_count + x_index], normals[z_index * sample_count + x_index], Vector2(wx0, wz0) / TEXTURE_WORLD_SIZE)
+			_add_terrain_vertex(surface, c, colors[(z_index + 1) * sample_count + x_index], normals[(z_index + 1) * sample_count + x_index], Vector2(wx0, wz1) / TEXTURE_WORLD_SIZE)
+			_add_terrain_vertex(surface, b, colors[z_index * sample_count + x_index + 1], normals[z_index * sample_count + x_index + 1], Vector2(wx1, wz0) / TEXTURE_WORLD_SIZE)
+			_add_terrain_vertex(surface, b, colors[z_index * sample_count + x_index + 1], normals[z_index * sample_count + x_index + 1], Vector2(wx1, wz0) / TEXTURE_WORLD_SIZE)
+			_add_terrain_vertex(surface, c, colors[(z_index + 1) * sample_count + x_index], normals[(z_index + 1) * sample_count + x_index], Vector2(wx0, wz1) / TEXTURE_WORLD_SIZE)
+			_add_terrain_vertex(surface, d, colors[(z_index + 1) * sample_count + x_index + 1], normals[(z_index + 1) * sample_count + x_index + 1], Vector2(wx1, wz1) / TEXTURE_WORLD_SIZE)
 	surface.index()
 	var terrain_mesh := surface.commit()
 
@@ -376,9 +396,10 @@ func _create_terrain_chunk(chunk: Node3D, chunk_x: int, chunk_z: int) -> void:
 	body.add_child(collider)
 	chunk.add_child(body)
 
-func _add_terrain_vertex(surface: SurfaceTool, point: Vector3, color: Color, normal: Vector3) -> void:
+func _add_terrain_vertex(surface: SurfaceTool, point: Vector3, color: Color, normal: Vector3, uv: Vector2) -> void:
 	surface.set_color(color)
 	surface.set_normal(normal)
+	surface.set_uv(uv)
 	surface.add_vertex(point)
 
 func _terrain_normal(x: float, z: float, epsilon: float) -> Vector3:
@@ -426,10 +447,9 @@ func _path_x(z: float) -> float:
 
 func _terrain_color(x: float, z: float) -> Color:
 	var variation := (_noise.get_noise_2d(x * 1.65 + 42.0, z * 1.65 - 18.0) + 1.0) * 0.5
-	var grass := Color(0.19, 0.27, 0.16).lerp(Color(0.31, 0.39, 0.23), variation)
-	var path_variation := Color(0.31, 0.28, 0.205).lerp(Color(0.43, 0.37, 0.265), variation)
 	var path_amount := 1.0 - smoothstep(1.7, 3.8, abs(x - _path_x(z)))
-	return grass.lerp(path_variation, path_amount)
+	# Red is the smooth path mask; green adds subtle deterministic surface variation.
+	return Color(path_amount, variation, 0.0, 1.0)
 
 func _seed_for_chunk(chunk_x: int, chunk_z: int, stream_id: int) -> int:
 	var mixed := _world_seed + chunk_x * 73856093 + chunk_z * 19349663 + stream_id * 83492791

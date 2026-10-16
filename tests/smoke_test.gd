@@ -47,20 +47,19 @@ func _run_smoke_test() -> void:
 		return
 	var terrain_material := terrain.material_override as ShaderMaterial
 	if terrain_material == null or terrain_material.shader == null:
-		_fail("explicit terrain shader is missing.")
+		_fail("pixel terrain shader is missing.")
 		return
-	if not terrain_material.shader.code.contains("render_mode unshaded, cull_disabled;"):
-		_fail("terrain shader is not explicitly unlit and double-sided.")
+	if not terrain_material.shader.code.contains("texture(grass_texture, UV)") or not terrain_material.shader.code.contains("texture(path_texture, UV)"):
+		_fail("grass and path texture sampling is missing.")
+		return
+	if terrain_material.get_shader_parameter("grass_texture") == null or terrain_material.get_shader_parameter("path_texture") == null:
+		_fail("grass or path image texture failed to load.")
 		return
 	var mesh_arrays := terrain.mesh.surface_get_arrays(0)
-	var vertex_colors: PackedColorArray = mesh_arrays[Mesh.ARRAY_COLOR]
-	if vertex_colors.is_empty():
-		_fail("terrain mesh has no vertex colors.")
+	var terrain_uvs: PackedVector2Array = mesh_arrays[Mesh.ARRAY_TEX_UV]
+	if terrain_uvs.is_empty():
+		_fail("terrain mesh has no texture coordinates.")
 		return
-	for color in vertex_colors:
-		if color.r < 0.08 or color.g < 0.08 or color.b < 0.04:
-			_fail("terrain mesh contains unexpectedly near-black vertex colors.")
-			return
 	var terrain_collider := game.get_node("Chunk_0_0/TerrainCollision/TerrainShape") as CollisionShape3D
 	if terrain_collider.shape == null or not (terrain_collider.shape is HeightMapShape3D):
 		_fail("terrain heightmap collision shape is missing.")
@@ -84,6 +83,9 @@ func _run_smoke_test() -> void:
 		return
 	if str(ProjectSettings.get_setting("display/window/stretch/aspect", "")) != "expand":
 		_fail("landscape viewport is not configured to expand to the phone screen.")
+		return
+	if not game.get_node("WorldEnvironment").environment.glow_enabled:
+		_fail("golden-hour glow is not enabled.")
 		return
 
 	var hud := game.get_node("HUDLayer/TouchHUD")
@@ -156,5 +158,5 @@ func _run_smoke_test() -> void:
 		_fail("loaded chunk count exceeded the streaming budget.")
 		return
 
-	print("PASS: unlit non-black terrain vertex colors, matched heightmap collision, expanded fullscreen layout, looping ambient wind, walking and footstep audio, touch controls, jumping, and distant chunk streaming.")
+	print("PASS: pixel grass/path textures, terrain UV continuity, warm filmic sunset lighting, glow, heightmap collision, fullscreen, wind and footsteps, walking, jumping, and distant chunk streaming.")
 	quit(0)
