@@ -262,7 +262,7 @@ func _process_chunk_queue() -> void:
 		if _chunks.has(key):
 			continue
 		# A player might have moved while this chunk waited in the queue.
-		if (key - _active_chunk).length() > CHUNK_RADIUS:
+		if absi(key.x - _active_chunk.x) > CHUNK_RADIUS or absi(key.y - _active_chunk.y) > CHUNK_RADIUS:
 			continue
 		_create_chunk(key.x, key.y)
 		created += 1
@@ -543,7 +543,7 @@ func _create_grass_for_chunk(chunk: Node3D, chunk_x: int, chunk_z: int, tree_pos
 		if _too_close_to_points(local_position, rock_positions, 1.0):
 			continue
 		placements.append({
-			"position": Vector3(local_x, _terrain_height(world_x, world_z), local_z),
+			"position": Vector3(local_x, _rendered_ground_height(world_x, world_z), local_z),
 			"scale": rng.randf_range(0.78, 1.22),
 			"angle": rng.randf_range(0.0, TAU),
 			"phase": rng.randf()
