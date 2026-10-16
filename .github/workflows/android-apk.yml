@@ -9,14 +9,14 @@ on:
 permissions:
   contents: read
 
-# Give this validation run its own slot; an unresponsive Docker init must not block it.
+# Each run has independent visibility; per-step timeouts stop silent hangs.
 concurrency:
   group: stillhollow-android-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
   build-android-debug:
-    name: Validate project and export Android APK
+    name: Build and validate Field Test 06
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -25,7 +25,30 @@ jobs:
         with:
           lfs: true
 
-      - name: Validate and export inside pinned Godot image
+      - name: Import Godot project resources
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            barichello/godot-ci:4.7.2 \
+            bash -lc 'set -euo pipefail; timeout 240s godot --headless --editor --path . --quit'
+
+      - name: Run gameplay and terrain smoke tests
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            barichello/godot-ci:4.7.2 \
+            bash -lc 'set -euo pipefail; timeout 240s godot --headless --path . --script res://tests/smoke_test.gd'
+
+      - name: Export Android debug APK
+        timeout-minutes: 8
         shell: bash
         run: |
           set -euo pipefail
@@ -34,18 +57,20 @@ jobs:
             -v "$GITHUB_WORKSPACE:/workspace" \
             -w /workspace \
             barichello/godot-ci:4.7.2 \
-            bash -lc '
-              set -euo pipefail
-              godot --version
-              mkdir -p build
-              godot --headless --editor --path . --quit
-              godot --headless --path . --script res://tests/smoke_test.gd
-              godot --headless --verbose --path . --export-debug "Android" "$PWD/build/STILLHOLLOW-debug.apk" 2>&1 | tee build/export.log
-              test -s build/STILLHOLLOW-debug.apk
-              /usr/lib/android-sdk/build-tools/33.0.2/apksigner verify --verbose build/STILLHOLLOW-debug.apk
-            '
+            bash -lc 'set -euo pipefail; timeout 360s godot --headless --verbose --path . --export-debug "Android" "/workspace/build/STILLHOLLOW-debug.apk" 2>&1 | tee /workspace/build/export.log; test -s /workspace/build/STILLHOLLOW-debug.apk'
 
-      - name: Upload installable APK and build log
+      - name: Verify APK signature
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            barichello/godot-ci:4.7.2 \
+            bash -lc 'set -euo pipefail; /usr/lib/android-sdk/build-tools/33.0.2/apksigner verify --verbose /workspace/build/STILLHOLLOW-debug.apk'
+
+      - name: Upload APK and export log
         uses: actions/upload-artifact@v4
         with:
           name: STILLHOLLOW-Android-debug
