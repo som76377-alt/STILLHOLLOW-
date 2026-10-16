@@ -27,7 +27,7 @@ var _rock_mesh: SphereMesh
 var _rock_materials: Array[StandardMaterial3D] = []
 var _grass_mesh: ArrayMesh
 var _grass_material: ShaderMaterial
-var _terrain_material: StandardMaterial3D
+var _terrain_material: ShaderMaterial
 
 func _ready() -> void:
 	# A new seed gives each session a different landscape. Noise is sampled in global
@@ -36,15 +36,18 @@ func _ready() -> void:
 	_setup_noise()
 	_create_atmosphere()
 	_setup_vegetation_assets()
-	_terrain_material = StandardMaterial3D.new()
-	_terrain_material.vertex_color_use_as_albedo = true
-	_terrain_material.albedo_color = Color.WHITE
-	_terrain_material.roughness = 1.0
-	_terrain_material.metallic = 0.0
-	_terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	# Terrain color is deliberately unlit during visual stabilization. Lighting was
-	# producing near-black sheets over otherwise valid geometry on the target phone.
-	_terrain_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# Explicit unlit shader makes ground colors independent from shadow maps and lights.
+	var terrain_shader := Shader.new()
+	terrain_shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 1.0;
+}
+"""
+	_terrain_material = ShaderMaterial.new()
+	_terrain_material.shader = terrain_shader
 	_create_player()
 	# Keep the ground directly under the spawn synchronous; nearby terrain streams in.
 	_create_chunk(0, 0)
@@ -423,8 +426,8 @@ func _path_x(z: float) -> float:
 
 func _terrain_color(x: float, z: float) -> Color:
 	var variation := (_noise.get_noise_2d(x * 1.65 + 42.0, z * 1.65 - 18.0) + 1.0) * 0.5
-	var grass := Color(0.16, 0.225, 0.145).lerp(Color(0.27, 0.335, 0.205), variation)
-	var path_variation := Color(0.29, 0.255, 0.19).lerp(Color(0.39, 0.335, 0.245), variation)
+	var grass := Color(0.19, 0.27, 0.16).lerp(Color(0.31, 0.39, 0.23), variation)
+	var path_variation := Color(0.31, 0.28, 0.205).lerp(Color(0.43, 0.37, 0.265), variation)
 	var path_amount := 1.0 - smoothstep(1.7, 3.8, abs(x - _path_x(z)))
 	return grass.lerp(path_variation, path_amount)
 
