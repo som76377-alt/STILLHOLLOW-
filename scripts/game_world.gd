@@ -6,6 +6,7 @@ const CHUNK_RADIUS: int = 3
 const TREES_PER_CHUNK: int = 5
 const ROCKS_PER_CHUNK: int = 5
 const GRASS_PER_CHUNK: int = 140
+const MAX_CHUNKS_PER_FRAME: int = 1
 
 const PlayerController = preload("res://scripts/player_controller.gd")
 const TouchHud = preload("res://scripts/touch_hud.gd")
@@ -15,6 +16,8 @@ var _world_seed: int = 631704
 var _player: CharacterBody3D
 var _chunks: Dictionary = {}
 var _active_chunk := Vector2i(999999, 999999)
+var _chunk_queue: Array[Vector2i] = []
+var _queued_chunks: Dictionary = {}
 
 var _tree_trunk_meshes: Array[ArrayMesh] = []
 var _tree_leaf_meshes: Array[ArrayMesh] = []
@@ -38,7 +41,12 @@ func _ready() -> void:
 	_terrain_material.roughness = 1.0
 	_terrain_material.metallic = 0.0
 	_terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Terrain color is deliberately unlit during visual stabilization. Lighting was
+	# producing near-black sheets over otherwise valid geometry on the target phone.
+	_terrain_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_create_player()
+	# Keep the ground directly under the spawn synchronous; nearby terrain streams in.
+	_create_chunk(0, 0)
 	_refresh_chunks(true)
 	_create_hud()
 
@@ -48,6 +56,7 @@ func _process(_delta: float) -> void:
 	var player_chunk := _chunk_coords(_player.global_position)
 	if player_chunk != _active_chunk:
 		_refresh_chunks()
+	_process_chunk_queue()
 
 func _setup_noise() -> void:
 	_noise = FastNoiseLite.new()
@@ -217,17 +226,46 @@ func _refresh_chunks(force: bool = false) -> void:
 		return
 	_active_chunk = center
 	var wanted: Dictionary = {}
+	var candidates: Array[Vector2i] = []
 	for z_index in range(center.y - CHUNK_RADIUS, center.y + CHUNK_RADIUS + 1):
 		for x_index in range(center.x - CHUNK_RADIUS, center.x + CHUNK_RADIUS + 1):
 			var key := Vector2i(x_index, z_index)
 			wanted[key] = true
 			if not _chunks.has(key):
-				_create_chunk(x_index, z_index)
+				candidates.append(key)
+
+	# Release chunks outside the active radius immediately. Chunk construction is
+	# queued, nearest first, rather than generating seven full meshes in one frame.
 	for key in _chunks.keys():
 		if not wanted.has(key):
 			var stale_chunk: Node3D = _chunks[key]
 			_chunks.erase(key)
 			stale_chunk.queue_free()
+
+	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return (a - center).length_squared() < (b - center).length_squared()
+	)
+	_chunk_queue.clear()
+	_queued_chunks.clear()
+	for key in candidates:
+		_chunk_queue.append(key)
+		_queued_chunks[key] = true
+
+func _process_chunk_queue() -> void:
+	var created := 0
+	while created < MAX_CHUNKS_PER_FRAME and not _chunk_queue.is_empty():
+		var key: Vector2i = _chunk_queue.pop_front()
+		_chunk_queue.erase(key)
+		if not _queued_chunks.has(key):
+			continue
+		_queued_chunks.erase(key)
+		if _chunks.has(key):
+			continue
+		# A player might have moved while this chunk waited in the queue.
+		if (key - _active_chunk).length() > CHUNK_RADIUS:
+			continue
+		_create_chunk(key.x, key.y)
+		created += 1
 
 func _create_chunk(chunk_x: int, chunk_z: int) -> void:
 	var chunk := Node3D.new()
@@ -329,6 +367,33 @@ func _terrain_height(x: float, z: float) -> float:
 	var low_ridge := _noise.get_noise_2d(x * 0.42 - 40.0, z * 0.42 + 13.0)
 	return broad * 4.15 + detail * 0.48 + low_ridge * 0.95
 
+
+func _rendered_ground_height(world_x: float, world_z: float) -> float:
+	# Match the visible mesh's exact diagonal split, not just the analytic noise
+	# height. This keeps small props planted on the actual interpolated surface.
+	var chunk_x := floori((world_x + CHUNK_SIZE * 0.5) / CHUNK_SIZE)
+	var chunk_z := floori((world_z + CHUNK_SIZE * 0.5) / CHUNK_SIZE)
+	var local_x := world_x - float(chunk_x) * CHUNK_SIZE
+	var local_z := world_z - float(chunk_z) * CHUNK_SIZE
+	var step := CHUNK_SIZE / float(CHUNK_CELLS)
+	var grid_x := clampf((local_x + CHUNK_SIZE * 0.5) / step, 0.0, float(CHUNK_CELLS))
+	var grid_z := clampf((local_z + CHUNK_SIZE * 0.5) / step, 0.0, float(CHUNK_CELLS))
+	var cell_x := mini(floori(grid_x), CHUNK_CELLS - 1)
+	var cell_z := mini(floori(grid_z), CHUNK_CELLS - 1)
+	var tx := clampf(grid_x - float(cell_x), 0.0, 1.0)
+	var tz := clampf(grid_z - float(cell_z), 0.0, 1.0)
+	var x0 := float(chunk_x) * CHUNK_SIZE - CHUNK_SIZE * 0.5 + float(cell_x) * step
+	var x1 := x0 + step
+	var z0 := float(chunk_z) * CHUNK_SIZE - CHUNK_SIZE * 0.5 + float(cell_z) * step
+	var z1 := z0 + step
+	var ha := _terrain_height(x0, z0)
+	var hb := _terrain_height(x1, z0)
+	var hc := _terrain_height(x0, z1)
+	var hd := _terrain_height(x1, z1)
+	if tx + tz <= 1.0:
+		return ha * (1.0 - tx - tz) + hb * tx + hc * tz
+	return hb * (1.0 - tz) + hc * (1.0 - tx) + hd * (tx + tz - 1.0)
+
 func _path_x(z: float) -> float:
 	return 4.0 * sin(z * 0.022) + 2.15 * sin(z * 0.056 + 1.2)
 
@@ -364,7 +429,7 @@ func _create_trees_for_chunk(chunk: Node3D, chunk_x: int, chunk_z: int) -> Array
 			continue
 		var variant := rng.randi_range(0, 2)
 		by_variant[variant].append({
-			"position": Vector3(local_x, _terrain_height(world_x, world_z), local_z),
+			"position": Vector3(local_x, _rendered_ground_height(world_x, world_z), local_z),
 			"scale": rng.randf_range(0.78, 1.22),
 			"angle": rng.randf_range(0.0, TAU),
 			"phase": rng.randf()
@@ -432,7 +497,7 @@ func _create_rocks_for_chunk(chunk: Node3D, chunk_x: int, chunk_z: int, tree_pos
 		var sy := rng.randf_range(0.22, 0.66)
 		var sz := rng.randf_range(0.32, 0.95)
 		by_variant[variant].append({
-			"position": Vector3(local_x, _terrain_height(world_x, world_z) + sy * 0.58, local_z),
+			"position": Vector3(local_x, _rendered_ground_height(world_x, world_z) + sy * 0.88, local_z),
 			"scale": Vector3(sx, sy, sz),
 			"angle": rng.randf_range(0.0, TAU)
 		})
