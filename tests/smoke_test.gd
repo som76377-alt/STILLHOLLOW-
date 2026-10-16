@@ -52,6 +52,12 @@ func _run_smoke_test() -> void:
 	if not terrain_material.shader.code.contains("texture(grass_texture, UV)") or not terrain_material.shader.code.contains("texture(path_texture, UV)"):
 		_fail("grass and path texture sampling is missing.")
 		return
+	if not terrain_material.shader.code.contains("render_mode unshaded, cull_disabled, world_vertex_coords;"):
+		_fail("terrain is not using the stable world-space pixel-lighting shader.")
+		return
+	if not terrain_material.shader.code.contains("floor(clamp(lit_color") or not terrain_material.shader.code.contains("step(0.34, ndotl)"):
+		_fail("stepped pixel-lighting bands are missing.")
+		return
 	if terrain_material.get_shader_parameter("grass_texture") == null or terrain_material.get_shader_parameter("path_texture") == null:
 		_fail("grass or path image texture failed to load.")
 		return
@@ -84,8 +90,12 @@ func _run_smoke_test() -> void:
 	if str(ProjectSettings.get_setting("display/window/stretch/aspect", "")) != "expand":
 		_fail("landscape viewport is not configured to expand to the phone screen.")
 		return
-	if not game.get_node("WorldEnvironment").environment.glow_enabled:
-		_fail("golden-hour glow is not enabled.")
+	if game.get_node("WorldEnvironment").environment.glow_enabled:
+		_fail("glow post-processing should be disabled for the stable pixel-shader test.")
+		return
+	var test_sun := game.get_node_or_null("LateAfternoonSun") as DirectionalLight3D
+	if test_sun == null or test_sun.shadow_enabled:
+		_fail("dynamic shadow maps were re-enabled.")
 		return
 
 	var hud := game.get_node("HUDLayer/TouchHUD")
@@ -158,5 +168,5 @@ func _run_smoke_test() -> void:
 		_fail("loaded chunk count exceeded the streaming budget.")
 		return
 
-	print("PASS: pixel grass/path textures, terrain UV continuity, warm filmic sunset lighting, glow, heightmap collision, fullscreen, wind and footsteps, walking, jumping, and distant chunk streaming.")
+	print("PASS: chunky pixel grass/path, world-space UVs, stepped golden light, no shadow maps/glow, heightmap collision, fullscreen, wind/footsteps, walking, jumping, and chunk streaming.")
 	quit(0)

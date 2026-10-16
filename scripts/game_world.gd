@@ -6,7 +6,7 @@ const CHUNK_RADIUS: int = 3
 const TREES_PER_CHUNK: int = 5
 const ROCKS_PER_CHUNK: int = 5
 const GRASS_PER_CHUNK: int = 180
-const TEXTURE_WORLD_SIZE: float = 5.5
+const TEXTURE_WORLD_SIZE: float = 9.0
 const MAX_CHUNKS_PER_FRAME: int = 1
 
 const PlayerController = preload("res://scripts/player_controller.gd")
@@ -43,26 +43,64 @@ func _ready() -> void:
 	# scale stays consistent across chunk borders while the sun can light the surface.
 	_grass_texture = load("res://assets/materials/grass_pixel_tile.png") as Texture2D
 	_path_texture = load("res://assets/materials/path_pixel_tile.png") as Texture2D
+	# Pixel shader with hand-built stepped light response. Using unshaded mode here
+	# deliberately avoids the unstable dynamic-light path associated with camera-following
+	# black smears; light is computed deterministically from each terrain normal below.
 	var terrain_shader := Shader.new()
 	terrain_shader.code = """
 shader_type spatial;
-render_mode diffuse_burley, cull_disabled;
+render_mode unshaded, cull_disabled, world_vertex_coords;
 uniform sampler2D grass_texture : source_color, filter_nearest, repeat_enable;
 uniform sampler2D path_texture : source_color, filter_nearest, repeat_enable;
+uniform float tile_world_size = 9.0;
+
+float hash21(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float value_noise(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = hash21(cell);
+	float b = hash21(cell + vec2(1.0, 0.0));
+	float c = hash21(cell + vec2(0.0, 1.0));
+	float d = hash21(cell + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
 void fragment() {
+	vec2 world_xz = UV * tile_world_size;
 	vec3 grass = texture(grass_texture, UV).rgb;
 	vec3 dirt = texture(path_texture, UV).rgb;
 	float path_mask = smoothstep(0.16, 0.84, COLOR.r);
-	float variation = mix(0.82, 1.13, COLOR.g);
-	vec3 base_color = mix(grass * vec3(0.92, 1.02, 0.78), dirt * vec3(1.0, 0.91, 0.73), path_mask);
-	ALBEDO = base_color * variation;
-	ROUGHNESS = 0.96;
+	float surface_variation = mix(0.84, 1.12, COLOR.g);
+	float broad_patches = value_noise(world_xz * 0.13);
+	float block_noise = hash21(floor(world_xz * 3.0)) - 0.5;
+
+	vec3 grass_tint = vec3(0.92, 1.04, 0.78);
+	vec3 dirt_tint = vec3(1.0, 0.91, 0.73);
+	vec3 base_color = mix(grass * grass_tint, dirt * dirt_tint, path_mask);
+	base_color *= surface_variation * mix(0.87, 1.10, broad_patches);
+	base_color += block_noise * 0.025;
+
+	// Minecraft-like sun bands with warm golden-hour grading, without shadow maps.
+	vec3 sun_dir = normalize(vec3(-0.40, 0.86, 0.31));
+	float ndotl = max(dot(normalize(NORMAL), sun_dir), 0.0);
+	float light_band = 0.54
+		+ 0.16 * step(0.08, ndotl)
+		+ 0.15 * step(0.34, ndotl)
+		+ 0.15 * step(0.68, ndotl);
+	vec3 warm_grade = mix(vec3(0.78, 0.84, 0.95), vec3(1.0, 0.82, 0.60), clamp(ndotl * 0.72, 0.0, 0.65));
+	vec3 lit_color = base_color * light_band * warm_grade;
+	// Palette stepping keeps pixel clusters readable at a distance.
+	ALBEDO = floor(clamp(lit_color, vec3(0.0), vec3(1.0)) * 7.0 + 0.5) / 7.0;
+	ROUGHNESS = 1.0;
 }
 """
 	_terrain_material = ShaderMaterial.new()
 	_terrain_material.shader = terrain_shader
 	_terrain_material.set_shader_parameter("grass_texture", _grass_texture)
 	_terrain_material.set_shader_parameter("path_texture", _path_texture)
+	_terrain_material.set_shader_parameter("tile_world_size", TEXTURE_WORLD_SIZE)
 	_create_player()
 	# Keep the ground directly under the spawn synchronous; nearby terrain streams in.
 	_create_chunk(0, 0)
@@ -105,9 +143,7 @@ func _create_atmosphere() -> void:
 	environment.ambient_light_energy = 0.82
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.tonemap_exposure = 1.0
-	environment.glow_enabled = true
-	environment.glow_intensity = 0.28
-	environment.glow_bloom = 0.08
+	environment.glow_enabled = false
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 	environment.fog_enabled = true
 	environment.fog_light_color = Color(0.72, 0.48, 0.45)
