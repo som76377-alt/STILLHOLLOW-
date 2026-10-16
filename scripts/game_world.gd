@@ -38,6 +38,7 @@ func _ready() -> void:
 	_setup_vegetation_assets()
 	_terrain_material = StandardMaterial3D.new()
 	_terrain_material.vertex_color_use_as_albedo = true
+	_terrain_material.albedo_color = Color.WHITE
 	_terrain_material.roughness = 1.0
 	_terrain_material.metallic = 0.0
 	_terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -343,8 +344,8 @@ func _create_terrain_chunk(chunk: Node3D, chunk_x: int, chunk_z: int) -> void:
 			_add_terrain_vertex(surface, a, colors[z_index * sample_count + x_index], normals[z_index * sample_count + x_index])
 			_add_terrain_vertex(surface, c, colors[(z_index + 1) * sample_count + x_index], normals[(z_index + 1) * sample_count + x_index])
 			_add_terrain_vertex(surface, b, colors[z_index * sample_count + x_index + 1], normals[z_index * sample_count + x_index + 1])
-			_add_terrain_vertex(surface, b, _terrain_color(wx1, wz0), normals[z_index * sample_count + x_index + 1])
-			_add_terrain_vertex(surface, c, _terrain_color(wx0, wz1), normals[(z_index + 1) * sample_count + x_index])
+			_add_terrain_vertex(surface, b, colors[z_index * sample_count + x_index + 1], normals[z_index * sample_count + x_index + 1])
+			_add_terrain_vertex(surface, c, colors[(z_index + 1) * sample_count + x_index], normals[(z_index + 1) * sample_count + x_index])
 			_add_terrain_vertex(surface, d, colors[(z_index + 1) * sample_count + x_index + 1], normals[(z_index + 1) * sample_count + x_index + 1])
 	surface.index()
 	var terrain_mesh := surface.commit()
@@ -354,6 +355,7 @@ func _create_terrain_chunk(chunk: Node3D, chunk_x: int, chunk_z: int) -> void:
 	terrain_instance.mesh = terrain_mesh
 	terrain_instance.material_override = _terrain_material
 	terrain_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	terrain_instance.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	chunk.add_child(terrain_instance)
 
 	var body := StaticBody3D.new()
@@ -421,8 +423,8 @@ func _path_x(z: float) -> float:
 
 func _terrain_color(x: float, z: float) -> Color:
 	var variation := (_noise.get_noise_2d(x * 1.65 + 42.0, z * 1.65 - 18.0) + 1.0) * 0.5
-	var grass := Color(0.10, 0.155, 0.09).lerp(Color(0.18, 0.235, 0.135), variation)
-	var path_variation := Color(0.255, 0.225, 0.16).lerp(Color(0.34, 0.29, 0.205), variation)
+	var grass := Color(0.16, 0.225, 0.145).lerp(Color(0.27, 0.335, 0.205), variation)
+	var path_variation := Color(0.29, 0.255, 0.19).lerp(Color(0.39, 0.335, 0.245), variation)
 	var path_amount := 1.0 - smoothstep(1.7, 3.8, abs(x - _path_x(z)))
 	return grass.lerp(path_variation, path_amount)
 
