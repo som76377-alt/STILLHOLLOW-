@@ -1,0 +1,67 @@
+name: STILLHOLLOW Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-debug:
+    name: Validate project and export Android APK
+    runs-on: ubuntu-24.04
+    container:
+      image: barichello/godot-ci:4.7.2
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Prepare Godot export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/share/godot/export_templates" "$HOME/.config"
+          SOURCE_TEMPLATES="/root/.local/share/godot/export_templates/4.7.2.stable"
+          TARGET_TEMPLATES="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          if [ -d "$SOURCE_TEMPLATES" ] && [ "$SOURCE_TEMPLATES" != "$TARGET_TEMPLATES" ] && [ ! -d "$TARGET_TEMPLATES" ]; then
+            cp -a "$SOURCE_TEMPLATES" "$TARGET_TEMPLATES"
+          fi
+          if [ -d /root/.config/godot ] && [ "$HOME/.config/godot" != "/root/.config/godot" ] && [ ! -d "$HOME/.config/godot" ]; then
+            cp -a /root/.config/godot "$HOME/.config/godot"
+          fi
+          godot --version
+
+      - name: Import project resources and parse scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path . --quit
+
+      - name: Run scene smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path . --script res://tests/smoke_test.gd
+
+      - name: Export debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          godot --headless --verbose --path . --export-debug "Android" "$PWD/build/STILLHOLLOW-debug.apk" 2>&1 | tee build/export.log
+          test -s build/STILLHOLLOW-debug.apk
+
+      - name: Upload installable APK and build log
+        uses: actions/upload-artifact@v4
+        with:
+          name: STILLHOLLOW-Android-debug
+          path: |
+            build/STILLHOLLOW-debug.apk
+            build/export.log
+          if-no-files-found: error
+          retention-days: 7

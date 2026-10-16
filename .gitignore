@@ -1,0 +1,17 @@
+# Godot generated editor/import cache
+.godot/
+.import/
+.export/
+export.cfg
+
+# Generated builds and logs
+build/
+*.apk
+*.aab
+*.log
+
+# Local IDE / OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
