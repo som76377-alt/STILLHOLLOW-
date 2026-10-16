@@ -156,7 +156,7 @@ void fragment() {
 	_terrain_material.set_shader_parameter("path_texture", _path_texture)
 	_terrain_material.set_shader_parameter("grass_normal_height", _grass_normal_height)
 	_terrain_material.set_shader_parameter("path_normal_height", _path_normal_height)
-	_terrain_material.set_shader_parameter("tile_world_size", TEXTURE_WORLD_SIZE
+	_terrain_material.set_shader_parameter("tile_world_size", TEXTURE_WORLD_SIZE)
 	_create_player()
 	# Keep the ground directly under the spawn synchronous; nearby terrain streams in.
 	_create_chunk(0, 0)
