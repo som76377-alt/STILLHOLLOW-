@@ -518,7 +518,9 @@ func _create_player() -> void:
 	camera_pivot.add_child(camera)
 	var spawn_z := 42.0
 	var spawn_x := _path_x(spawn_z)
-	_player.position = Vector3(spawn_x, _terrain_height(spawn_x, spawn_z) + 0.08, spawn_z)
+	# Spawn clearly above the generated triangle mesh so physics can settle the capsule
+	# onto the ground instead of starting inside a slope/triangle seam.
+	_player.position = Vector3(spawn_x, _terrain_height(spawn_x, spawn_z) + 1.25, spawn_z)
 	add_child(_player)
 
 func _create_hud() -> void:
