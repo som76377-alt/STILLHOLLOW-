@@ -9,10 +9,10 @@ on:
 permissions:
   contents: read
 
-# Keep only the newest build for this branch.
+# Give this validation run its own slot; an unresponsive Docker init must not block it.
 concurrency:
-  group: stillhollow-android-${{ github.ref }}
-  cancel-in-progress: true
+  group: stillhollow-android-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   build-android-debug:
