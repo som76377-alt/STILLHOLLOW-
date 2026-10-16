@@ -13,6 +13,7 @@ var _noise: FastNoiseLite
 var _tree_positions: Array[Vector2] = []
 var _rock_positions: Array[Vector2] = []
 var _player: CharacterBody3D
+var _terrain_heights := PackedFloat32Array()
 
 func _ready() -> void:
 	_setup_noise()
@@ -73,16 +74,23 @@ func _create_terrain() -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var step := (WORLD_HALF_EXTENT * 2.0) / float(TERRAIN_CELLS)
+	var sample_count := TERRAIN_CELLS + 1
+	_terrain_heights.resize(sample_count * sample_count)
+	for z_sample in range(sample_count):
+		for x_sample in range(sample_count):
+			var sample_x := -WORLD_HALF_EXTENT + float(x_sample) * step
+			var sample_z := -WORLD_HALF_EXTENT + float(z_sample) * step
+			_terrain_heights[z_sample * sample_count + x_sample] = _terrain_height(sample_x, sample_z)
 	for z_index in range(TERRAIN_CELLS):
 		for x_index in range(TERRAIN_CELLS):
 			var x0 := -WORLD_HALF_EXTENT + float(x_index) * step
 			var x1 := x0 + step
 			var z0 := -WORLD_HALF_EXTENT + float(z_index) * step
 			var z1 := z0 + step
-			var a := Vector3(x0, _terrain_height(x0, z0), z0)
-			var b := Vector3(x1, _terrain_height(x1, z0), z0)
-			var c := Vector3(x0, _terrain_height(x0, z1), z1)
-			var d := Vector3(x1, _terrain_height(x1, z1), z1)
+			var a := Vector3(x0, _height_sample(x_index, z_index), z0)
+			var b := Vector3(x1, _height_sample(x_index + 1, z_index), z0)
+			var c := Vector3(x0, _height_sample(x_index, z_index + 1), z1)
+			var d := Vector3(x1, _height_sample(x_index + 1, z_index + 1), z1)
 			_add_colored_vertex(surface, a, _terrain_color(x0, z0))
 			_add_colored_vertex(surface, c, _terrain_color(x0, z1))
 			_add_colored_vertex(surface, b, _terrain_color(x1, z0))
@@ -109,9 +117,19 @@ func _create_terrain() -> void:
 	body.collision_mask = 1
 	var collider := CollisionShape3D.new()
 	collider.name = "TerrainShape"
-	collider.shape = terrain_mesh.create_trimesh_shape()
+	# Match collision to the sampled terrain grid; this avoids fragile runtime trimesh seams.
+	var heightmap := HeightMapShape3D.new()
+	heightmap.map_width = TERRAIN_CELLS + 1
+	heightmap.map_depth = TERRAIN_CELLS + 1
+	heightmap.map_data = _terrain_heights
+	collider.shape = heightmap
+	collider.scale = Vector3(step, 1.0, step)
 	body.add_child(collider)
 	add_child(body)
+
+func _height_sample(x_index: int, z_index: int) -> float:
+	var sample_count := TERRAIN_CELLS + 1
+	return _terrain_heights[z_index * sample_count + x_index]
 
 func _add_colored_vertex(surface: SurfaceTool, point: Vector3, color: Color) -> void:
 	surface.set_color(color)
