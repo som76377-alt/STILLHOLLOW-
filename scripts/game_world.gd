@@ -31,6 +31,8 @@ var _grass_material: ShaderMaterial
 var _terrain_material: ShaderMaterial
 var _grass_texture: Texture2D
 var _path_texture: Texture2D
+var _grass_normal_height: Texture2D
+var _path_normal_height: Texture2D
 
 func _ready() -> void:
 	# A new seed gives each session a different landscape. Noise is sampled in global
@@ -43,6 +45,8 @@ func _ready() -> void:
 	# scale stays consistent across chunk borders while the sun can light the surface.
 	_grass_texture = load("res://assets/materials/grass_pixel_tile.png") as Texture2D
 	_path_texture = load("res://assets/materials/path_pixel_tile.png") as Texture2D
+	_grass_normal_height = load("res://assets/materials/grass_normal_height.png") as Texture2D
+	_path_normal_height = load("res://assets/materials/path_normal_height.png") as Texture2D
 	# Pixel shader with hand-built stepped light response. Using unshaded mode here
 	# deliberately avoids the unstable dynamic-light path associated with camera-following
 	# black smears; light is computed deterministically from each terrain normal below.
@@ -50,9 +54,16 @@ func _ready() -> void:
 	terrain_shader.code = """
 shader_type spatial;
 render_mode unshaded, cull_disabled, world_vertex_coords;
-uniform sampler2D grass_texture : source_color, filter_nearest, repeat_enable;
-uniform sampler2D path_texture : source_color, filter_nearest, repeat_enable;
+uniform sampler2D grass_texture : source_color, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D path_texture : source_color, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D grass_normal_height : filter_nearest_mipmap, repeat_enable;
+uniform sampler2D path_normal_height : filter_nearest_mipmap, repeat_enable;
 uniform float tile_world_size = 9.0;
+
+varying vec3 terrain_world_position;
+varying vec3 terrain_world_normal;
+varying vec3 terrain_world_tangent;
+varying vec3 terrain_world_binormal;
 
 float hash21(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -67,40 +78,85 @@ float value_noise(vec2 p) {
 	float d = hash21(cell + vec2(1.0, 1.0));
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
-void fragment() {
-	vec2 world_xz = UV * tile_world_size;
-	vec3 grass = texture(grass_texture, UV).rgb;
-	vec3 dirt = texture(path_texture, UV).rgb;
-	float path_mask = smoothstep(0.16, 0.84, COLOR.r);
-	float surface_variation = mix(0.84, 1.12, COLOR.g);
-	float broad_patches = value_noise(world_xz * 0.13);
-	float block_noise = hash21(floor(world_xz * 3.0)) - 0.5;
 
+void vertex() {
+	// world_vertex_coords makes these inputs world-space. Pass the world normal
+	// through explicitly: fragment NORMAL is view-space and must not be dotted
+	// against a world-space sun direction (that mismatch can make shading follow the camera).
+	terrain_world_position = VERTEX;
+	terrain_world_normal = normalize(NORMAL);
+	terrain_world_tangent = normalize(TANGENT);
+	terrain_world_binormal = normalize(BINORMAL);
+}
+
+void fragment() {
+	vec2 world_uv = terrain_world_position.xz / tile_world_size;
 	vec3 grass_tint = vec3(0.92, 1.04, 0.78);
 	vec3 dirt_tint = vec3(1.0, 0.91, 0.73);
+
+	float path_center = 4.0 * sin(terrain_world_position.z * 0.022)
+		+ 2.15 * sin(terrain_world_position.z * 0.056 + 1.2);
+	float path_mask = 1.0 - smoothstep(1.7, 3.8, abs(terrain_world_position.x - path_center));
+
+	vec4 grass_relief = texture(grass_normal_height, world_uv);
+	vec4 path_relief = texture(path_normal_height, world_uv);
+	float height_at_view = mix(grass_relief.a, path_relief.a, path_mask);
+
+	// Very small, clamped parallax offset adds grazing-angle depth without letting
+	// the texture swim around the screen. UVs remain anchored to world coordinates.
+	vec3 view_world = normalize(CAMERA_POSITION_WORLD - terrain_world_position);
+	float view_facing = max(abs(dot(terrain_world_normal, view_world)), 0.30);
+	vec2 view_tangent = vec2(
+		dot(view_world, terrain_world_tangent),
+		dot(view_world, terrain_world_binormal)
+	);
+	vec2 parallax_offset = view_tangent * (height_at_view - 0.5) * (0.014 / view_facing);
+	parallax_offset = clamp(parallax_offset, vec2(-0.008), vec2(0.008));
+	vec2 surface_uv = world_uv + parallax_offset;
+
+	vec3 grass = texture(grass_texture, surface_uv).rgb;
+	vec3 dirt = texture(path_texture, surface_uv).rgb;
+	vec4 grass_detail = texture(grass_normal_height, surface_uv);
+	vec4 path_detail = texture(path_normal_height, surface_uv);
+	vec3 tangent_normal = normalize(mix(grass_detail.rgb, path_detail.rgb, path_mask) * 2.0 - 1.0);
+
+	// This is our own pixel-stepped lighting, not engine shadow maps; it reacts to
+	// normal-map detail without reintroducing the view-dependent black smear.
+	vec3 relief_normal = normalize(
+		terrain_world_tangent * tangent_normal.x
+		+ terrain_world_binormal * tangent_normal.y
+		+ terrain_world_normal * tangent_normal.z
+	);
+	float ndotl = max(dot(relief_normal, normalize(vec3(-0.40, 0.86, 0.31))), 0.0);
+	float light_band = 0.48
+		+ 0.16 * step(0.08, ndotl)
+		+ 0.17 * step(0.34, ndotl)
+		+ 0.19 * step(0.68, ndotl);
+	vec3 warm_grade = mix(vec3(0.78, 0.84, 0.95), vec3(1.0, 0.82, 0.60), clamp(ndotl * 0.72, 0.0, 0.65));
+
+	float surface_variation = mix(0.88, 1.12, COLOR.g);
+	float broad_patches = value_noise(terrain_world_position.xz * 0.13);
+	float block_noise = hash21(floor(terrain_world_position.xz * 3.0)) - 0.5;
+	float cavity = mix(0.78, 1.0, smoothstep(0.12, 0.84, height_at_view));
 	vec3 base_color = mix(grass * grass_tint, dirt * dirt_tint, path_mask);
 	base_color *= surface_variation * mix(0.87, 1.10, broad_patches);
 	base_color += block_noise * 0.025;
 
-	// Minecraft-like sun bands with warm golden-hour grading, without shadow maps.
-	vec3 sun_dir = normalize(vec3(-0.40, 0.86, 0.31));
-	float ndotl = max(dot(normalize(NORMAL), sun_dir), 0.0);
-	float light_band = 0.54
-		+ 0.16 * step(0.08, ndotl)
-		+ 0.15 * step(0.34, ndotl)
-		+ 0.15 * step(0.68, ndotl);
-	vec3 warm_grade = mix(vec3(0.78, 0.84, 0.95), vec3(1.0, 0.82, 0.60), clamp(ndotl * 0.72, 0.0, 0.65));
-	vec3 lit_color = base_color * light_band * warm_grade;
-	// Palette stepping keeps pixel clusters readable at a distance.
-	ALBEDO = floor(clamp(lit_color, vec3(0.0), vec3(1.0)) * 7.0 + 0.5) / 7.0;
+	vec3 lit_color = base_color * light_band * warm_grade * cavity;
+	// Chunky palette steps preserve the Minecraft-like pixel style. The floor avoids
+	// near-black texture samples being mistaken for shadow artifacts.
+	ALBEDO = floor(clamp(lit_color, vec3(0.10), vec3(1.0)) * 7.0 + 0.5) / 7.0;
 	ROUGHNESS = 1.0;
 }
 """
+
 	_terrain_material = ShaderMaterial.new()
 	_terrain_material.shader = terrain_shader
 	_terrain_material.set_shader_parameter("grass_texture", _grass_texture)
 	_terrain_material.set_shader_parameter("path_texture", _path_texture)
-	_terrain_material.set_shader_parameter("tile_world_size", TEXTURE_WORLD_SIZE)
+	_terrain_material.set_shader_parameter("grass_normal_height", _grass_normal_height)
+	_terrain_material.set_shader_parameter("path_normal_height", _path_normal_height)
+	_terrain_material.set_shader_parameter("tile_world_size", TEXTURE_WORLD_SIZE
 	_create_player()
 	# Keep the ground directly under the spawn synchronous; nearby terrain streams in.
 	_create_chunk(0, 0)
@@ -407,6 +463,7 @@ func _create_terrain_chunk(chunk: Node3D, chunk_x: int, chunk_z: int) -> void:
 			_add_terrain_vertex(surface, c, colors[(z_index + 1) * sample_count + x_index], normals[(z_index + 1) * sample_count + x_index], Vector2(wx0, wz1) / TEXTURE_WORLD_SIZE)
 			_add_terrain_vertex(surface, d, colors[(z_index + 1) * sample_count + x_index + 1], normals[(z_index + 1) * sample_count + x_index + 1], Vector2(wx1, wz1) / TEXTURE_WORLD_SIZE)
 	surface.index()
+	surface.generate_tangents()
 	var terrain_mesh := surface.commit()
 
 	var terrain_instance := MeshInstance3D.new()

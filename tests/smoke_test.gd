@@ -49,22 +49,28 @@ func _run_smoke_test() -> void:
 	if terrain_material == null or terrain_material.shader == null:
 		_fail("pixel terrain shader is missing.")
 		return
-	if not terrain_material.shader.code.contains("texture(grass_texture, UV)") or not terrain_material.shader.code.contains("texture(path_texture, UV)"):
-		_fail("grass and path texture sampling is missing.")
+	var shader_code: String = terrain_material.shader.code
+	if not shader_code.contains("render_mode unshaded, cull_disabled, world_vertex_coords;"):
+		_fail("terrain is not using the artifact-safe world-space shader.")
 		return
-	if not terrain_material.shader.code.contains("render_mode unshaded, cull_disabled, world_vertex_coords;"):
-		_fail("terrain is not using the stable world-space pixel-lighting shader.")
+	if not shader_code.contains("terrain_world_normal = normalize(NORMAL);") or shader_code.contains("dot(normalize(NORMAL),"):
+		_fail("terrain lighting is mixing view-space and world-space normals.")
 		return
-	if not terrain_material.shader.code.contains("floor(clamp(lit_color") or not terrain_material.shader.code.contains("step(0.34, ndotl)"):
+	if not shader_code.contains("parallax_offset") or not shader_code.contains("relief_normal"):
+		_fail("normal-height relief and restrained parallax shading are missing.")
+		return
+	if not shader_code.contains("step(0.34, ndotl)") or not shader_code.contains("floor(clamp(lit_color"):
 		_fail("stepped pixel-lighting bands are missing.")
 		return
-	if terrain_material.get_shader_parameter("grass_texture") == null or terrain_material.get_shader_parameter("path_texture") == null:
-		_fail("grass or path image texture failed to load.")
-		return
+	for texture_name in ["grass_texture", "path_texture", "grass_normal_height", "path_normal_height"]:
+		if terrain_material.get_shader_parameter(texture_name) == null:
+			_fail("terrain image resource failed to load: %s" % texture_name)
+			return
 	var mesh_arrays := terrain.mesh.surface_get_arrays(0)
 	var terrain_uvs: PackedVector2Array = mesh_arrays[Mesh.ARRAY_TEX_UV]
-	if terrain_uvs.is_empty():
-		_fail("terrain mesh has no texture coordinates.")
+	var terrain_tangents: PackedFloat32Array = mesh_arrays[Mesh.ARRAY_TANGENT]
+	if terrain_uvs.is_empty() or terrain_tangents.is_empty():
+		_fail("terrain texture coordinates or tangent basis is missing.")
 		return
 	var terrain_collider := game.get_node("Chunk_0_0/TerrainCollision/TerrainShape") as CollisionShape3D
 	if terrain_collider.shape == null or not (terrain_collider.shape is HeightMapShape3D):
@@ -168,5 +174,5 @@ func _run_smoke_test() -> void:
 		_fail("loaded chunk count exceeded the streaming budget.")
 		return
 
-	print("PASS: chunky pixel grass/path, world-space UVs, stepped golden light, no shadow maps/glow, heightmap collision, fullscreen, wind/footsteps, walking, jumping, and chunk streaming.")
+	print("PASS: world-anchored pixel grass/path, normal-height relief maps, bounded parallax, explicit world-space stepped lighting, tangent mesh data, no shadow maps/glow, heightmap collision, fullscreen, wind/footsteps, walking, jumping, and chunk streaming.")
 	quit(0)
