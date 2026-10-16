@@ -42,7 +42,7 @@ func _ready() -> void:
 func _setup_footsteps() -> void:
 	_footstep_player = AudioStreamPlayer.new()
 	_footstep_player.name = "FootstepAudio"
-	_footstep_player.volume_db = -13.0
+	_footstep_player.volume_db = -8.0
 	_footstep_player.max_polyphony = 1
 	add_child(_footstep_player)
 	# Small procedural PCM sounds avoid a large asset dependency and are generated once.
@@ -51,7 +51,7 @@ func _setup_footsteps() -> void:
 
 	_wind_player = AudioStreamPlayer.new()
 	_wind_player.name = "AmbientWindAudio"
-	_wind_player.volume_db = -25.0
+	_wind_player.volume_db = -16.0
 	_wind_player.stream = _make_wind_stream()
 	add_child(_wind_player)
 	_wind_player.play()
@@ -105,7 +105,7 @@ func _make_wind_stream() -> AudioStreamWAV:
 	var pcm := PackedByteArray()
 	pcm.resize(sample_count * 2)
 	for i in range(sample_count):
-		pcm.encode_s16(i * 2, int(clampf(floats[i], -1.0, 1.0) * 14500.0))
+		pcm.encode_s16(i * 2, int(clampf(floats[i], -1.0, 1.0) * 26000.0))
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = SAMPLE_RATE
