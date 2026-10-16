@@ -17,16 +17,16 @@ func _run_smoke_test() -> void:
 	root.add_child(game)
 	await process_frame
 
-	for node_path in ["WorldEnvironment", "Terrain", "TerrainCollision/TerrainShape", "Player", "HUDLayer/TouchHUD", "WindGrass"]:
+	for node_path in ["WorldEnvironment", "Chunk_0_0/Terrain", "Chunk_0_0/TerrainCollision/TerrainShape", "Player", "HUDLayer/TouchHUD", "Chunk_0_0/WindGrass", "Chunk_1_0/Terrain"]:
 		if game.get_node_or_null(node_path) == null:
 			_fail("required game node is missing: %s" % node_path)
 			return
 
-	var terrain := game.get_node("Terrain") as MeshInstance3D
+	var terrain := game.get_node("Chunk_0_0/Terrain") as MeshInstance3D
 	if terrain.mesh == null or terrain.mesh.get_surface_count() == 0:
 		_fail("terrain mesh is empty.")
 		return
-	var terrain_collider := game.get_node("TerrainCollision/TerrainShape") as CollisionShape3D
+	var terrain_collider := game.get_node("Chunk_0_0/TerrainCollision/TerrainShape") as CollisionShape3D
 	if terrain_collider.shape == null:
 		_fail("terrain collision shape is missing.")
 		return
@@ -41,6 +41,14 @@ func _run_smoke_test() -> void:
 		if hud.get_signal_connection_list(signal_name).is_empty():
 			_fail("touch HUD signal is not connected: %s" % signal_name)
 			return
+
+	var loaded_chunk_count := 0
+	for child in game.get_children():
+		if child.name.begins_with("Chunk_"):
+			loaded_chunk_count += 1
+	if loaded_chunk_count < 49:
+		_fail("world did not create the full surrounding chunk grid; found %d chunks." % loaded_chunk_count)
+		return
 
 	# Spawn is intentionally above the ground; allow enough physics frames to fall and settle.
 	var grounded := false
@@ -81,5 +89,16 @@ func _run_smoke_test() -> void:
 		_fail("jump request did not produce upward movement.")
 		return
 
-	print("PASS: scene, terrain mesh/collision, active camera, HUD signal wiring, grounded spawn, forward movement, and jump physics.")
+	# Move beyond the starting area and ensure the streamed world follows, rather than ending at an edge.
+	player.global_position = Vector3(4.0 * 48.0, 12.0, 0.0)
+	await process_frame
+	await process_frame
+	if game.get_node_or_null("Chunk_7_0/Terrain") == null:
+		_fail("world did not stream a terrain chunk around the distant player position.")
+		return
+	if game.get_node_or_null("Chunk_-3_0") != null:
+		_fail("distant world chunks were not unloaded when the player moved away.")
+		return
+
+	print("PASS: chunked noise terrain, matching heightmap collision, surrounding chunk grid, connected HUD, grounded spawn, forward movement, jump physics, and streaming beyond the starting area.")
 	quit(0)
