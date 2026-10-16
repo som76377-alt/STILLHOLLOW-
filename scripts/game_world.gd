@@ -284,6 +284,8 @@ func _create_terrain_chunk(chunk: Node3D, chunk_x: int, chunk_z: int) -> void:
 	var half := CHUNK_SIZE * 0.5
 	var heights := PackedFloat32Array()
 	heights.resize(sample_count * sample_count)
+	var colors := PackedColorArray()
+	colors.resize(sample_count * sample_count)
 	var normals := PackedVector3Array()
 	normals.resize(sample_count * sample_count)
 
@@ -293,14 +295,34 @@ func _create_terrain_chunk(chunk: Node3D, chunk_x: int, chunk_z: int) -> void:
 			var local_z := -half + float(z_sample) * step
 			var world_x := float(chunk_x) * CHUNK_SIZE + local_x
 			var world_z := float(chunk_z) * CHUNK_SIZE + local_z
-			heights[z_sample * sample_count + x_sample] = _terrain_height(world_x, world_z)
-	for z_sample in range(sample_count):
-		for x_sample in range(sample_count):
-			var local_x := -half + float(x_sample) * step
-			var local_z := -half + float(z_sample) * step
+			var sample_index := z_sample * sample_count + x_sample
+			heights[sample_index] = _terrain_height(world_x, world_z)
+			colors[sample_index] = _terrain_color(world_x, world_z)
+
+	# Sample a one-vertex border once so all normals reuse cached heights. This
+	# makes one chunk much cheaper to create than calling the noise stack per vertex.
+	var border_count := sample_count + 2
+	var border_heights := PackedFloat32Array()
+	border_heights.resize(border_count * border_count)
+	for z_sample in range(border_count):
+		for x_sample in range(border_count):
+			var local_x := -half + float(x_sample - 1) * step
+			var local_z := -half + float(z_sample - 1) * step
 			var world_x := float(chunk_x) * CHUNK_SIZE + local_x
 			var world_z := float(chunk_z) * CHUNK_SIZE + local_z
-			normals[z_sample * sample_count + x_sample] = _terrain_normal(world_x, world_z, step)
+			border_heights[z_sample * border_count + x_sample] = _terrain_height(world_x, world_z)
+	for z_sample in range(sample_count):
+		for x_sample in range(sample_count):
+			var center := (z_sample + 1) * border_count + x_sample + 1
+			var left_height := border_heights[center - 1]
+			var right_height := border_heights[center + 1]
+			var back_height := border_heights[center - border_count]
+			var front_height := border_heights[center + border_count]
+			normals[z_sample * sample_count + x_sample] = Vector3(
+				left_height - right_height,
+				2.0 * step,
+				back_height - front_height
+			).normalized()
 
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -318,12 +340,12 @@ func _create_terrain_chunk(chunk: Node3D, chunk_x: int, chunk_z: int) -> void:
 			var b := Vector3(x1, heights[z_index * sample_count + x_index + 1], z0)
 			var c := Vector3(x0, heights[(z_index + 1) * sample_count + x_index], z1)
 			var d := Vector3(x1, heights[(z_index + 1) * sample_count + x_index + 1], z1)
-			_add_terrain_vertex(surface, a, _terrain_color(wx0, wz0), normals[z_index * sample_count + x_index])
-			_add_terrain_vertex(surface, c, _terrain_color(wx0, wz1), normals[(z_index + 1) * sample_count + x_index])
+			_add_terrain_vertex(surface, a, colors[z_index * sample_count + x_index], normals[z_index * sample_count + x_index])
+			_add_terrain_vertex(surface, c, colors[(z_index + 1) * sample_count + x_index], normals[(z_index + 1) * sample_count + x_index])
+			_add_terrain_vertex(surface, b, colors[z_index * sample_count + x_index + 1], normals[z_index * sample_count + x_index + 1])
 			_add_terrain_vertex(surface, b, _terrain_color(wx1, wz0), normals[z_index * sample_count + x_index + 1])
-			_add_terrain_vertex(surface, b, _terrain_color(wx1, wz0), normals[z_index * sample_count + x_index + 1])
 			_add_terrain_vertex(surface, c, _terrain_color(wx0, wz1), normals[(z_index + 1) * sample_count + x_index])
-			_add_terrain_vertex(surface, d, _terrain_color(wx1, wz1), normals[(z_index + 1) * sample_count + x_index + 1])
+			_add_terrain_vertex(surface, d, colors[(z_index + 1) * sample_count + x_index + 1], normals[(z_index + 1) * sample_count + x_index + 1])
 	surface.index()
 	var terrain_mesh := surface.commit()
 
