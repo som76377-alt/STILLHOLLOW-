@@ -42,7 +42,7 @@ jobs:
               godot --headless --path . --script res://tests/smoke_test.gd
               godot --headless --verbose --path . --export-debug "Android" "$PWD/build/STILLHOLLOW-debug.apk" 2>&1 | tee build/export.log
               test -s build/STILLHOLLOW-debug.apk
-              apksigner verify --verbose build/STILLHOLLOW-debug.apk
+              /usr/lib/android-sdk/build-tools/33.0.2/apksigner verify --verbose build/STILLHOLLOW-debug.apk
             '
 
       - name: Upload installable APK and build log
