@@ -42,11 +42,15 @@ func _run_smoke_test() -> void:
 			_fail("touch HUD signal is not connected: %s" % signal_name)
 			return
 
-	# Let the character settle onto the generated terrain before testing movement.
-	for frame in range(12):
+	# Spawn is intentionally above the ground; allow enough physics frames to fall and settle.
+	var grounded := false
+	for frame in range(90):
 		await physics_frame
-	if not player.is_on_floor():
-		_fail("player did not settle on the terrain after 12 physics frames.")
+		if player.is_on_floor():
+			grounded = true
+			break
+	if not grounded:
+		_fail("player did not land on the terrain within 90 physics frames; position=%s velocity=%s" % [player.global_position, player.velocity])
 		return
 
 	var starting_position := player.global_position
