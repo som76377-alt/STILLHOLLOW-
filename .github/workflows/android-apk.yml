@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# Do not let every code save compete for a container. The newest main build wins.
+concurrency:
+  group: stillhollow-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-android-debug:
     name: Validate project and export Android APK
