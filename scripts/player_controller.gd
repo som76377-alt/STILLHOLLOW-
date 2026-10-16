@@ -16,6 +16,7 @@ var jump_requested: bool = false
 var _camera_pivot: Node3D
 var _camera: Camera3D
 var _footstep_player: AudioStreamPlayer
+var _wind_player: AudioStreamPlayer
 var _footstep_streams: Array[AudioStreamWAV] = []
 var _audio_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _pitch: float = 0.0
@@ -48,6 +49,13 @@ func _setup_footsteps() -> void:
 	_footstep_streams.append(_make_footstep_stream(0))
 	_footstep_streams.append(_make_footstep_stream(1))
 
+	_wind_player = AudioStreamPlayer.new()
+	_wind_player.name = "AmbientWindAudio"
+	_wind_player.volume_db = -25.0
+	_wind_player.stream = _make_wind_stream()
+	add_child(_wind_player)
+	_wind_player.play()
+
 func _make_footstep_stream(variant: int) -> AudioStreamWAV:
 	const SAMPLE_RATE: int = 22050
 	const DURATION: float = 0.115
@@ -73,6 +81,39 @@ func _make_footstep_stream(variant: int) -> AudioStreamWAV:
 	stream.mix_rate = SAMPLE_RATE
 	stream.stereo = false
 	stream.data = pcm
+	return stream
+
+func _make_wind_stream() -> AudioStreamWAV:
+	const SAMPLE_RATE: int = 22050
+	const DURATION: float = 6.0
+	var sample_count := int(SAMPLE_RATE * DURATION)
+	var floats := PackedFloat32Array()
+	floats.resize(sample_count)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 771923
+	var low_noise: float = 0.0
+	for i in range(sample_count):
+		var t := float(i) / float(SAMPLE_RATE)
+		var white_noise := rng.randf_range(-1.0, 1.0)
+		low_noise = lerpf(low_noise, white_noise, 0.035)
+		var slow_gust := 0.70 + 0.30 * sin(TAU * 0.19 * t + 0.8) * sin(TAU * 0.07 * t + 0.3)
+		var soft_rumble := sin(TAU * 82.0 * t) * 0.045
+		var sample := (low_noise * 0.78 + white_noise * 0.045 + soft_rumble) * slow_gust
+		# A short edge fade prevents a click at the loop boundary.
+		var edge_fade := minf(1.0, minf(float(i) / (SAMPLE_RATE * 0.18), float(sample_count - 1 - i) / (SAMPLE_RATE * 0.18)))
+		floats[i] = sample * clampf(edge_fade, 0.0, 1.0)
+	var pcm := PackedByteArray()
+	pcm.resize(sample_count * 2)
+	for i in range(sample_count):
+		pcm.encode_s16(i * 2, int(clampf(floats[i], -1.0, 1.0) * 14500.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = SAMPLE_RATE
+	stream.stereo = false
+	stream.data = pcm
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = sample_count
 	return stream
 
 func set_movement_input(value: Vector2) -> void:
@@ -145,7 +186,7 @@ func _play_footstep(is_running: bool) -> void:
 	_footstep_player.pitch_scale = _audio_rng.randf_range(0.94, 1.05) * (1.04 if is_running else 0.97)
 	_footstep_player.play()
 	_footsteps_played += 1
-	_step_impulse = 0.009 if not is_running else 0.014
+	_step_impulse = 0.017 if not is_running else 0.024
 
 func _update_camera_motion(delta: float, is_running: bool) -> void:
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
@@ -164,7 +205,7 @@ func _update_camera_motion(delta: float, is_running: bool) -> void:
 			_play_footstep(is_running)
 			_step_timer = step_interval
 		_bob_phase += delta * TAU / step_interval
-		var bob_strength := 0.010 if not is_running else 0.015
+		var bob_strength := 0.021 if not is_running else 0.029
 		bob_offset = sin(_bob_phase) * bob_strength
 		sway_x = sin(_bob_phase * 0.5) * (0.006 if not is_running else 0.009)
 		roll_target = sin(_bob_phase * 0.5) * (0.0022 if not is_running else 0.0032)
