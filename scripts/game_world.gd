@@ -24,6 +24,7 @@ var _rock_mesh: SphereMesh
 var _rock_materials: Array[StandardMaterial3D] = []
 var _grass_mesh: ArrayMesh
 var _grass_material: ShaderMaterial
+var _terrain_material: StandardMaterial3D
 
 func _ready() -> void:
 	# A new seed gives each session a different landscape. Noise is sampled in global
@@ -32,6 +33,11 @@ func _ready() -> void:
 	_setup_noise()
 	_create_atmosphere()
 	_setup_vegetation_assets()
+	_terrain_material = StandardMaterial3D.new()
+	_terrain_material.vertex_color_use_as_albedo = true
+	_terrain_material.roughness = 1.0
+	_terrain_material.metallic = 0.0
+	_terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_create_player()
 	_refresh_chunks(true)
 	_create_hud()
@@ -240,6 +246,8 @@ func _create_terrain_chunk(chunk: Node3D, chunk_x: int, chunk_z: int) -> void:
 	var half := CHUNK_SIZE * 0.5
 	var heights := PackedFloat32Array()
 	heights.resize(sample_count * sample_count)
+	var normals := PackedVector3Array()
+	normals.resize(sample_count * sample_count)
 
 	for z_sample in range(sample_count):
 		for x_sample in range(sample_count):
@@ -248,6 +256,13 @@ func _create_terrain_chunk(chunk: Node3D, chunk_x: int, chunk_z: int) -> void:
 			var world_x := float(chunk_x) * CHUNK_SIZE + local_x
 			var world_z := float(chunk_z) * CHUNK_SIZE + local_z
 			heights[z_sample * sample_count + x_sample] = _terrain_height(world_x, world_z)
+	for z_sample in range(sample_count):
+		for x_sample in range(sample_count):
+			var local_x := -half + float(x_sample) * step
+			var local_z := -half + float(z_sample) * step
+			var world_x := float(chunk_x) * CHUNK_SIZE + local_x
+			var world_z := float(chunk_z) * CHUNK_SIZE + local_z
+			normals[z_sample * sample_count + x_sample] = _terrain_normal(world_x, world_z, step)
 
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -265,24 +280,19 @@ func _create_terrain_chunk(chunk: Node3D, chunk_x: int, chunk_z: int) -> void:
 			var b := Vector3(x1, heights[z_index * sample_count + x_index + 1], z0)
 			var c := Vector3(x0, heights[(z_index + 1) * sample_count + x_index], z1)
 			var d := Vector3(x1, heights[(z_index + 1) * sample_count + x_index + 1], z1)
-			_add_terrain_vertex(surface, a, _terrain_color(wx0, wz0), _terrain_normal(wx0, wz0, step))
-			_add_terrain_vertex(surface, c, _terrain_color(wx0, wz1), _terrain_normal(wx0, wz1, step))
-			_add_terrain_vertex(surface, b, _terrain_color(wx1, wz0), _terrain_normal(wx1, wz0, step))
-			_add_terrain_vertex(surface, b, _terrain_color(wx1, wz0), _terrain_normal(wx1, wz0, step))
-			_add_terrain_vertex(surface, c, _terrain_color(wx0, wz1), _terrain_normal(wx0, wz1, step))
-			_add_terrain_vertex(surface, d, _terrain_color(wx1, wz1), _terrain_normal(wx1, wz1, step))
+			_add_terrain_vertex(surface, a, _terrain_color(wx0, wz0), normals[z_index * sample_count + x_index])
+			_add_terrain_vertex(surface, c, _terrain_color(wx0, wz1), normals[(z_index + 1) * sample_count + x_index])
+			_add_terrain_vertex(surface, b, _terrain_color(wx1, wz0), normals[z_index * sample_count + x_index + 1])
+			_add_terrain_vertex(surface, b, _terrain_color(wx1, wz0), normals[z_index * sample_count + x_index + 1])
+			_add_terrain_vertex(surface, c, _terrain_color(wx0, wz1), normals[(z_index + 1) * sample_count + x_index])
+			_add_terrain_vertex(surface, d, _terrain_color(wx1, wz1), normals[(z_index + 1) * sample_count + x_index + 1])
 	surface.index()
 	var terrain_mesh := surface.commit()
 
-	var terrain_material := StandardMaterial3D.new()
-	terrain_material.vertex_color_use_as_albedo = true
-	terrain_material.roughness = 1.0
-	terrain_material.metallic = 0.0
-	terrain_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var terrain_instance := MeshInstance3D.new()
 	terrain_instance.name = "Terrain"
 	terrain_instance.mesh = terrain_mesh
-	terrain_instance.material_override = terrain_material
+	terrain_instance.material_override = _terrain_material
 	terrain_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	chunk.add_child(terrain_instance)
 
