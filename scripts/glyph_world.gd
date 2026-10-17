@@ -145,7 +145,7 @@ func _setup_environment() -> void:
 func _create_player() -> void:
 	_player = CharacterBody3D.new()
 	_player.name = "Player"
-	_player.position = Vector3(0.0, float(_height_at(0, 0)), 0.0)
+	_player.position = Vector3(0.5, float(_height_at(0, 0)), 0.5)
 	_player.set_script(load("res://scripts/glyph_player.gd"))
 	add_child(_player)
 
