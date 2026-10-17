@@ -538,9 +538,11 @@ func _create_trees_for_chunk(chunk: Node3D, chunk_x: int, chunk_z: int) -> Array
 		positions.append(local_position)
 
 	for variant in range(detail_by_variant.size()):
-		_create_asset_multimeshes(chunk, _tree_model_parts[variant] as Array[Dictionary], detail_by_variant[variant], "TreeDetail_%d" % variant, 0.0, 64.0)
+		var detail_parts: Array[Dictionary] = _tree_model_parts[variant]
+		_create_asset_multimeshes(chunk, detail_parts, detail_by_variant[variant], "TreeDetail_%d" % variant, 0.0, 64.0)
 	for variant in range(proxy_by_variant.size()):
-		_create_asset_multimeshes(chunk, _far_tree_model_parts[variant] as Array[Dictionary], proxy_by_variant[variant], "TreeProxy_%d" % variant, 64.0, 160.0)
+		var proxy_parts: Array[Dictionary] = _far_tree_model_parts[variant]
+		_create_asset_multimeshes(chunk, proxy_parts, proxy_by_variant[variant], "TreeProxy_%d" % variant, 64.0, 160.0)
 	return positions
 
 func _create_rocks_for_chunk(chunk: Node3D, chunk_x: int, chunk_z: int, tree_positions: Array[Vector2]) -> Array[Vector2]:
@@ -579,7 +581,8 @@ func _create_rocks_for_chunk(chunk: Node3D, chunk_x: int, chunk_z: int, tree_pos
 		positions.append(local_position)
 
 	for variant in range(by_variant.size()):
-		_create_asset_multimeshes(chunk, _rock_model_variants[variant] as Array[Dictionary], by_variant[variant], "RockType_%d" % variant)
+		var rock_parts: Array[Dictionary] = _rock_model_variants[variant]
+		_create_asset_multimeshes(chunk, rock_parts, by_variant[variant], "RockType_%d" % variant)
 	return positions
 
 func _create_grass_for_chunk(chunk: Node3D, chunk_x: int, chunk_z: int, tree_positions: Array[Vector2], rock_positions: Array[Vector2]) -> void:
@@ -664,7 +667,8 @@ func _create_grass_for_chunk(chunk: Node3D, chunk_x: int, chunk_z: int, tree_pos
 
 	var group_names := ["GrassFern", "GrassShort", "GrassMedium", "GrassOrnamental"]
 	for variant in range(grouped.size()):
-		_create_asset_multimeshes(chunk, _grass_model_variants[variant] as Array[Dictionary], grouped[variant], group_names[variant])
+		var grass_parts: Array[Dictionary] = _grass_model_variants[variant]
+		_create_asset_multimeshes(chunk, grass_parts, grouped[variant], group_names[variant])
 
 func _create_player() -> void:
 	_player = CharacterBody3D.new()
