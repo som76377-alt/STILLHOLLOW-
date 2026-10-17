@@ -10,6 +10,8 @@ const GRAVITY: float = 15.5
 var movement_input: Vector2 = Vector2.ZERO
 var sprint_enabled: bool = false
 var jump_requested: bool = false
+var _jump_buffer_remaining: float = 0.0
+var _space_was_down: bool = false
 
 func _ready() -> void:
 	name = "Player"
@@ -95,12 +97,14 @@ func set_movement_input(value: Vector2) -> void:
 	movement_input = value.limit_length(1.0)
 
 func request_jump() -> void:
-	jump_requested = true
+	# Buffer touch/controller input briefly so a jump isn't lost between physics ticks.
+	_jump_buffer_remaining = 0.18
 
 func set_sprinting(value: bool) -> void:
 	sprint_enabled = value
 
 func _physics_process(delta: float) -> void:
+	_jump_buffer_remaining = maxf(0.0, _jump_buffer_remaining - delta)
 	var keyboard := Vector2(
 		float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)),
 		float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W))
@@ -124,9 +128,16 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 0.0
 
 	var space_down := Input.is_key_pressed(KEY_SPACE)
-	if (jump_requested or space_down) and is_on_floor():
-		velocity.y = JUMP_SPEED
+	if space_down and not _space_was_down:
+		_jump_buffer_remaining = 0.18
+	_space_was_down = space_down
+	if jump_requested:
+		_jump_buffer_remaining = 0.18
 	jump_requested = false
+
+	if _jump_buffer_remaining > 0.0 and is_on_floor():
+		velocity.y = JUMP_SPEED
+		_jump_buffer_remaining = 0.0
 	move_and_slide()
 
 	if move_direction.length_squared() > 0.08:

@@ -107,12 +107,22 @@ func _run_smoke_test() -> void:
 		_fail("traveller did not move across the block world.")
 		return
 
-	for frame in range(6):
+	var grounded_after_walk := false
+	for frame in range(30):
 		await physics_frame
+		if player.is_on_floor():
+			grounded_after_walk = true
+			break
+	if not grounded_after_walk:
+		_fail("traveller did not settle on block terrain before jump test.")
+		return
 	player.request_jump()
-	await physics_frame
+	for frame in range(3):
+		await physics_frame
+		if player.velocity.y > 0.5:
+			break
 	if player.velocity.y < 0.5:
-		_fail("jump input did not produce upward movement.")
+		_fail("jump buffer did not produce upward movement.")
 		return
 
 	player.global_position = Vector3(48.0, 12.0, 0.0)
