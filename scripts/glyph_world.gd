@@ -680,7 +680,7 @@ func _add_ground_glyphs(chunk: Node3D, chunk_x: int, chunk_z: int, tree_plan: Ar
 		glyph.font_size = 42
 		glyph.pixel_size = 0.014
 		glyph.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		glyph.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glyph.shaded = false
 		glyph.modulate = Color(0.35, 0.70, 0.42, 0.92) * rng.randf_range(0.78, 1.10)
 		glyph.outline_size = 6
 		glyph.outline_modulate = Color(0.025, 0.065, 0.035, 0.95)
@@ -738,7 +738,7 @@ func _add_water_glyph(chunk: Node3D, chunk_x: int, chunk_z: int) -> void:
 	glyph.font_size = 38
 	glyph.pixel_size = 0.014
 	glyph.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	glyph.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glyph.shaded = false
 	glyph.modulate = Color(0.31, 0.92, 0.78, 0.96)
 	glyph.outline_size = 7
 	glyph.outline_modulate = Color(0.015, 0.075, 0.07, 0.98)
