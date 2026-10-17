@@ -19,3 +19,10 @@ The source listings identify these models as CC0/public domain and permit reuse.
 
 ## Build reproducibility note
 The repository stores the source URLs and fetch script rather than redistributing third-party binaries directly. Builds require outbound access to Poly Haven and Innerscene during the asset-fetch step. The workflow fails early if an asset is missing or does not look like a JPEG/GLB file.
+
+
+## Performance-minded natural vegetation (Field Test 10)
+
+The terrain shader blends the original 1K Poly Haven grass and dirt PBR maps, including correctly encoded normal maps at a restrained strength. The winding dirt trail uses a wider, legible blended boundary. Dynamic shadow maps remain off while the old black artifact is investigated; the speckling fix is aimed at normal-map decoding and is not a claim that device visuals have been approved.
+
+The world uses four detailed tree species near the player and distance-based lightweight 3D proxies beyond 64 m, separate visibility-range batches, mixed CC0 rock meshes, and fern/short/medium/ornamental grass placed in clusters. Vegetation density drops with chunk distance, and the loaded terrain neighbourhood is reduced from 7x7 to 5x5 chunks. The smoke test verifies the changed shader, model groups, movement and streaming.

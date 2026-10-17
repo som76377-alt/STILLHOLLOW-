@@ -12,7 +12,7 @@ A private, phone-first first-person exploration game prototype built with Godot.
 - A seed-based hilly terrain patch, a clearly defined winding dirt path, CC0 PBR grass-and-soil ground materials, three textured tree species, exposed stones, and instanced natural grass clumps.
 - A small smoke test that checks that the main scene, terrain, player camera, atmosphere, and touch HUD load.
 
-The current field-test art direction uses real seamless PBR maps and real textured GLB vegetation rather than pixel-art patches or hand-built low-poly trees. These external art assets are CC0 and are fetched by `tools/fetch_cc0_assets.sh` before Godot imports the project. Texture maps are from Poly Haven (`leafy_grass`, `dirt`); tree and grass-clump models are from the Innerscene public-domain library. The initial selection is optimized to 1K texture maps and instanced model geometry for phone testing. The path is procedurally shaped, with a full-width dirt material and a blended edge.
+The current art direction uses seamless PBR grass/dirt maps, real CC0 tree and vegetation GLBs, varied rock assets, and a blended winding dirt path. The assets are fetched by the tools script before Godot imports the project. The new distance-based vegetation LOD keeps detailed tree meshes near the player and switches to lighter 3D canopy proxies beyond 64 m. Grass variety is clustered and thins with distance; the active terrain window is 5x5 chunks. The shader's normal maps are blended in their encoded form at reduced depth to avoid the dark pinprick response caused by normalizing RGB values.
 
 ## Download and try the latest build
 

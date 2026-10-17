@@ -25,21 +25,35 @@ func _run_smoke_test() -> void:
 	await process_frame
 
 	# Chunk loading is deliberately spread across frames to avoid movement hitches.
-	# Wait until the initial 7x7 neighbourhood is complete before checking it.
+	# Wait until the initial 5x5 neighbourhood is complete before checking it.
 	var initial_chunk_count := 0
-	for frame in range(150):
+	for frame in range(100):
 		await process_frame
 		initial_chunk_count = _count_chunks(game)
-		if initial_chunk_count >= 49:
+		if initial_chunk_count >= 25:
 			break
-	if initial_chunk_count < 49:
+	if initial_chunk_count < 25:
 		_fail("initial chunk grid did not finish loading; only %d chunks were created." % initial_chunk_count)
 		return
 
-	for node_path in ["WorldEnvironment", "Chunk_0_0/Terrain", "Chunk_0_0/TerrainCollision/TerrainShape", "Player", "HUDLayer/TouchHUD", "Chunk_0_0/RealGrass_00", "Chunk_1_0/Terrain"]:
+	for node_path in ["WorldEnvironment", "Chunk_0_0/Terrain", "Chunk_0_0/TerrainCollision/TerrainShape", "Player", "HUDLayer/TouchHUD", "Chunk_1_0/Terrain"]:
 		if game.get_node_or_null(node_path) == null:
 			_fail("required game node is missing: %s" % node_path)
 			return
+	var chunk_zero := game.get_node("Chunk_0_0")
+	var has_tree_model := false
+	var has_rock_model := false
+	var has_grass_variant := false
+	for child in chunk_zero.get_children():
+		if child.name.begins_with("TreeDetail_") or child.name.begins_with("TreeProxy_"):
+			has_tree_model = true
+		if child.name.begins_with("RockType_"):
+			has_rock_model = true
+		if child.name.begins_with("GrassFern_") or child.name.begins_with("GrassShort_") or child.name.begins_with("GrassMedium_") or child.name.begins_with("GrassOrnamental_"):
+			has_grass_variant = true
+	if not has_tree_model or not has_rock_model or not has_grass_variant:
+		_fail("one or more CC0 tree, rock, or clustered-grass model groups failed to instantiate.")
+		return
 
 	var terrain := game.get_node("Chunk_0_0/Terrain") as MeshInstance3D
 	if terrain.mesh == null or terrain.mesh.get_surface_count() == 0:
@@ -53,13 +67,16 @@ func _run_smoke_test() -> void:
 	if not shader_code.contains("render_mode cull_disabled, world_vertex_coords;") or shader_code.contains("unshaded"):
 		_fail("terrain is not using the lit PBR-compatible material.")
 		return
-	if not shader_code.contains("NORMAL_MAP = normalize(mix(grass_normal, dirt_normal, path_mask));"):
-		_fail("PBR terrain normal maps are not blended across the grass/path materials.")
+	if not shader_code.contains("NORMAL_MAP = mix(grass_normal, dirt_normal, path_mask);") or shader_code.contains("NORMAL_MAP = normalize(mix("):
+		_fail("encoded PBR normal maps are being normalized incorrectly.")
+		return
+	if not shader_code.contains("NORMAL_MAP_DEPTH = 0.42;"):
+		_fail("mobile-friendly terrain normal-map depth is missing.")
 		return
 	if not shader_code.contains("ROUGHNESS = mix(grass_roughness, dirt_roughness, path_mask);"):
 		_fail("PBR terrain roughness maps are not being applied.")
 		return
-	if not shader_code.contains("smoothstep(1.72, 2.28, path_distance)"):
+	if not shader_code.contains("smoothstep(2.05, 3.10, path_distance)"):
 		_fail("a continuous, clearly defined winding dirt path is missing.")
 		return
 	for texture_name in ["grass_texture", "path_texture", "grass_normal_texture", "path_normal_texture", "grass_roughness_texture", "path_roughness_texture"]:
@@ -160,9 +177,9 @@ func _run_smoke_test() -> void:
 	player.global_position = Vector3(4.0 * 48.0, 12.0, 0.0)
 	for frame in range(90):
 		await process_frame
-		if game.get_node_or_null("Chunk_7_0/Terrain") != null:
+		if game.get_node_or_null("Chunk_6_0/Terrain") != null:
 			break
-	if game.get_node_or_null("Chunk_7_0/Terrain") == null:
+	if game.get_node_or_null("Chunk_6_0/Terrain") == null:
 		_fail("world did not stream a terrain chunk around the distant player position.")
 		return
 	await process_frame
@@ -170,9 +187,9 @@ func _run_smoke_test() -> void:
 	if game.get_node_or_null("Chunk_-3_0") != null:
 		_fail("distant world chunks were not unloaded when the player moved away.")
 		return
-	if _count_chunks(game) > 49:
+	if _count_chunks(game) > 25:
 		_fail("loaded chunk count exceeded the streaming budget.")
 		return
 
-	print("PASS: real CC0 PBR grass and dirt materials, blended winding path, textured instanced vegetation, tangent mesh data, no shadow maps/glow, heightmap collision, fullscreen, wind/footsteps, walking, jumping, and chunk streaming.")
+	print("PASS: CC0 PBR grass/dirt with corrected normal decoding, wider trail, near/far tree LOD, varied rocks, clustered grass variants, smaller mobile chunk budget, collision, fullscreen, audio, movement, jumping and streaming.")
 	quit(0)
