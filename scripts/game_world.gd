@@ -6,7 +6,7 @@ const CHUNK_RADIUS: int = 3
 const TREES_PER_CHUNK: int = 5
 const ROCKS_PER_CHUNK: int = 5
 const GRASS_PER_CHUNK: int = 180
-const TEXTURE_WORLD_SIZE: float = 9.0
+const TEXTURE_WORLD_SIZE: float = 6.0
 const MAX_CHUNKS_PER_FRAME: int = 1
 
 const PlayerController = preload("res://scripts/player_controller.gd")
@@ -41,12 +41,12 @@ func _ready() -> void:
 	_setup_noise()
 	_create_atmosphere()
 	_setup_vegetation_assets()
-	# Pixel-art ground textures are sampled in global world coordinates, so tile
+	# Hand-authored seamless pixel-art ground textures use fine, world-anchored texels. The tile
 	# scale stays consistent across chunk borders while the sun can light the surface.
-	_grass_texture = load("res://assets/materials/grass_pixel_tile.png") as Texture2D
-	_path_texture = load("res://assets/materials/path_pixel_tile.png") as Texture2D
-	_grass_normal_height = load("res://assets/materials/grass_normal_height.png") as Texture2D
-	_path_normal_height = load("res://assets/materials/path_normal_height.png") as Texture2D
+	_grass_texture = load("res://assets/materials/grass_pixel_tile.svg") as Texture2D
+	_path_texture = load("res://assets/materials/path_pixel_tile.svg") as Texture2D
+	_grass_normal_height = load("res://assets/materials/grass_normal_height.svg") as Texture2D
+	_path_normal_height = load("res://assets/materials/path_normal_height.svg") as Texture2D
 	# Pixel shader with hand-built stepped light response. Using unshaded mode here
 	# deliberately avoids the unstable dynamic-light path associated with camera-following
 	# black smears; light is computed deterministically from each terrain normal below.
