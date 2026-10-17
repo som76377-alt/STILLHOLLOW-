@@ -293,7 +293,7 @@ func _refresh_chunks(force: bool = false) -> void:
 func _process_chunk_queue() -> void:
 	var made := 0
 	while made < MAX_NEW_CHUNKS_PER_FRAME and not _chunk_queue.is_empty():
-		var key := _chunk_queue.pop_front()
+		var key: Vector2i = _chunk_queue.pop_front()
 		_queued.erase(key)
 		if _chunks.has(key):
 			continue
@@ -483,7 +483,7 @@ func _top_color(gx: int, gz: int, height: int, tree_plan: Array[Dictionary]) -> 
 		var p: Vector3 = tree["world_position"]
 		var dist := Vector2(float(gx) + 0.5 - p.x, float(gz) + 0.5 - p.z).length()
 		if dist < float(tree["shade_radius"]):
-			var shade := lerpf(0.60, 0.90, clampf(dist / float(tree["shade_radius"]), 0.0, 1.0))
+			var shade: float = lerpf(0.60, 0.90, clampf(dist / float(tree["shade_radius"]), 0.0, 1.0))
 			color *= shade
 	return color
 
@@ -638,7 +638,6 @@ func _add_multimesh(chunk: Node3D, node_name: String, transforms: Array, colors:
 		return
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.color_format = MultiMesh.COLOR_8BIT
 	multi.use_colors = true
 	multi.mesh = mesh
 	multi.instance_count = transforms.size()
