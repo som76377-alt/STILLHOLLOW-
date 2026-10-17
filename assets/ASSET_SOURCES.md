@@ -1,28 +1,37 @@
-# STILLHOLLOW external art sources
+# STILLHOLLOW external art sources (Field Test 11)
 
-These assets are downloaded by `tools/fetch_cc0_assets.sh` into the working tree before the Godot import/build.
+All vegetation and rock models listed here are from Innerscene's public-domain/CC0 library. The build fetches these binary assets with `tools/fetch_cc0_assets.sh`; the repository stores source URLs rather than committing external model files.
 
-## Terrain materials — Poly Haven (CC0)
-- Leafy Grass: https://polyhaven.com/a/leafy_grass
-- Dirt: https://polyhaven.com/a/dirt
+## Dense trees and canopy LOD
+- Oak detailed leaves (9,450 leaves, no alpha cards): https://www.innerscene.com/tools/library/3d-parts/oak-street-tree-detailed-leaves-a273fef9
+- Linden detailed leaves (9,450 leaves): https://www.innerscene.com/tools/library/3d-parts/linden-street-tree-detailed-leaves-6300c26e
+- Maple detailed leaves (9,450 leaves): https://www.innerscene.com/tools/library/3d-parts/maple-street-tree-detailed-leaves-006cddf4
+- Conifer detailed needles (21,840 needle strips): https://www.innerscene.com/tools/library/3d-parts/conifer-detailed-needles-ca8e7cef
+- Matching low-cost 3D proxies: oak, linden, maple and conifer light models in the same CC0 library.
+
+Placement uses groves, path clearance, minimum trunk spacing, weighted broadleaf-dominant species selection and mature scale variation. The detailed models are used nearby; matching 3D canopy proxies cover distance.
+
+## Ground materials
+- Poly Haven leafy grass colour: https://polyhaven.com/a/leafy_grass
+- Poly Haven dirt colour: https://polyhaven.com/a/dirt
 - License: https://polyhaven.com/license
 
-Map set: 1K diffuse/base-colour, OpenGL normal, and roughness JPG files for each surface. The shader blends the dirt set into a procedural winding path; outside the path uses Leafy Grass.
+This diagnostic build uses only colour maps and fixed matte roughness. Normal-map sampling is intentionally removed to isolate the persistent black/grainy artifact while preserving the close-up texture colour.
 
-## Vegetation models — Innerscene public-domain library (CC0)
-- Japanese maple tree: https://www.innerscene.com/tools/library/3d-parts/japanese-maple-tree-565c1604
-- Mature Scots pine tree: https://www.innerscene.com/tools/library/3d-parts/mature-scots-pine-tree-280307e1
-- Mature silver birch tree: https://www.innerscene.com/tools/library/3d-parts/mature-silver-birch-tree-8e297753
-- Ornamental grass clump: https://www.innerscene.com/tools/library/3d-parts/ornamental-grass-clump-feb33ef2
+## Rocks and outcrops
+- Irregular boulder: https://www.innerscene.com/tools/library/3d-parts/boulder-d4b0b3e1
+- Three-rock cluster: https://www.innerscene.com/tools/library/3d-parts/rock-cluster-73a584dd
+- Weathered sandstone boulder: https://www.innerscene.com/tools/library/3d-parts/weathered-sandstone-boulder-1f066857
+- Layered limestone outcrop: https://www.innerscene.com/tools/library/3d-parts/layered-limestone-outcrop-9df51e09
+- Basalt column cluster: https://www.innerscene.com/tools/library/3d-parts/basalt-column-cluster-81cff113
 
-The source listings identify these models as CC0/public domain and permit reuse. The assets are instanced in batches by mesh part to avoid one draw call per tree or grass clump.
+## Groundcover
+- Photoreal fern clumps: https://www.innerscene.com/tools/library/3d-parts/fern-clumps-82a87bea
+- Short grass tuft: https://www.innerscene.com/tools/library/3d-parts/low-poly-nature-grass-tuft-short-814cf845
+- Medium grass tuft: https://www.innerscene.com/tools/library/3d-parts/low-poly-nature-grass-tuft-medium-bad03f50
+- Rare ornamental grass accent: https://www.innerscene.com/tools/library/3d-parts/ornamental-grass-clump-feb33ef2
 
-## Build reproducibility note
-The repository stores the source URLs and fetch script rather than redistributing third-party binaries directly. Builds require outbound access to Poly Haven and Innerscene during the asset-fetch step. The workflow fails early if an asset is missing or does not look like a JPEG/GLB file.
+## Performance and diagnostics
+The active terrain window is 3x3 chunks. Only detailed near trees cast shadows; Godot's fastest orthogonal directional shadow mode is capped at 56 m. The HUD measures real one-second frame intervals and shows average FPS, average frame time, slowest frame, CPU frame time, draw calls and rendered primitives.
 
-
-## Performance-minded natural vegetation (Field Test 10)
-
-The terrain shader blends the original 1K Poly Haven grass and dirt PBR maps, including correctly encoded normal maps at a restrained strength. The winding dirt trail uses a wider, legible blended boundary. Dynamic shadow maps remain off while the old black artifact is investigated; the speckling fix is aimed at normal-map decoding and is not a claim that device visuals have been approved.
-
-The world uses four detailed tree species near the player and distance-based lightweight 3D proxies beyond 64 m, separate visibility-range batches, mixed CC0 rock meshes, and fern/short/medium/ornamental grass placed in clusters. Vegetation density drops with chunk distance, and the loaded terrain neighbourhood is reduced from 7x7 to 5x5 chunks. The smoke test verifies the changed shader, model groups, movement and streaming.
+Godot's official mobile performance guidance: https://docs.godotengine.org/en/stable/tutorials/performance/optimizing_3d_performance.html

@@ -53,3 +53,12 @@ A green workflow means the automated import/smoke test/export succeeded; it does
 The project is pinned to the Godot 4.7.2 stable CI image. The Android export uses an ARM64 debug APK for the initial phone test. It is not a store release build.
 
 Official Android export guidance: https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html
+
+
+## Field Test 11 — Dense forest and performance diagnostics
+
+The latest branch uses dense broadleaf oak, linden and maple models plus a detailed conifer, matched lightweight 3D canopy LODs, grove-based tree placement, five irregular rock/outcrop assets and clustered groundcover. Only near detailed trees cast shadows; orthogonal directional shadows are capped at 56 m.
+
+The black speckle is being isolated by temporarily disabling terrain normal-map sampling and reducing the terrain shader to two colour reads. This is a diagnostic decision, not a claim that the artifact is already fixed. The world uses a 3x3 active chunk window and a 130 m camera far plane.
+
+The HUD measures actual one-second frame intervals and reports average FPS, average frame duration, worst frame duration, CPU frame time, draw calls and rendered primitives. Phone testing is still required to confirm the visual and performance results.

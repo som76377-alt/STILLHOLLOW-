@@ -13,8 +13,12 @@ var _joystick_origin: Vector2 = Vector2.ZERO
 var _joystick_position: Vector2 = Vector2.ZERO
 var _mouse_looking: bool = false
 var _sprinting: bool = false
-var _fps_accumulator: float = 0.0
-var _fps_text: String = "-- FPS"
+var _sample_elapsed: float = 0.0
+var _sample_frames: int = 0
+var _sample_frame_time_total: float = 0.0
+var _worst_frame_delta: float = 0.0
+var _fps_text: String = "FPS -- | FRAME -- ms"
+var _stats_text: String = "SLOW -- ms | CPU -- ms | DRAW -- | PRIM --"
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -22,10 +26,26 @@ func _ready() -> void:
 	queue_redraw()
 
 func _process(delta: float) -> void:
-	_fps_accumulator += delta
-	if _fps_accumulator >= 0.45:
-		_fps_accumulator = 0.0
-		_fps_text = "%d FPS" % Engine.get_frames_per_second()
+	# Measure real frame intervals; Engine.get_frames_per_second() is a once-per-second integer.
+	_sample_elapsed += delta
+	_sample_frames += 1
+	_sample_frame_time_total += delta
+	_worst_frame_delta = maxf(_worst_frame_delta, delta)
+	if _sample_elapsed >= 1.0:
+		var measured_fps := float(_sample_frames) / maxf(_sample_elapsed, 0.001)
+		var average_frame_ms := (_sample_frame_time_total / maxf(float(_sample_frames), 1.0)) * 1000.0
+		var slowest_frame_ms := _worst_frame_delta * 1000.0
+		var cpu_frame_ms := float(Performance.get_monitor(Performance.TIME_PROCESS)) * 1000.0
+		var draw_calls := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		var primitives := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+		_fps_text = "FPS %.1f | FRAME %.1f ms" % [measured_fps, average_frame_ms]
+		_stats_text = "SLOW %.0f ms | CPU %.1f ms | DRAW %d | PRIM %.2fM" % [
+			slowest_frame_ms, cpu_frame_ms, draw_calls, float(primitives) / 1000000.0
+		]
+		_sample_elapsed = 0.0
+		_sample_frames = 0
+		_sample_frame_time_total = 0.0
+		_worst_frame_delta = 0.0
 		queue_redraw()
 
 func _notification(what: int) -> void:
@@ -119,8 +139,9 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2(22.0, 20.0), Vector2(252.0, 57.0)), panel_color, true)
 	draw_rect(Rect2(Vector2(22.0, 20.0), Vector2(3.0, 57.0)), accent, true)
 	draw_string(ThemeDB.fallback_font, Vector2(39.0, 43.0), "STILLHOLLOW", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 17, primary)
-	draw_string(ThemeDB.fallback_font, Vector2(39.0, 62.0), "FIELD TEST 10   /   NATURAL WORLD", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 10, secondary)
+	draw_string(ThemeDB.fallback_font, Vector2(39.0, 62.0), "FIELD TEST 11   /   FOREST DIAGNOSTICS", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 10, secondary)
 	draw_string(ThemeDB.fallback_font, Vector2(w - 24.0, 35.0), _fps_text, HORIZONTAL_ALIGNMENT_RIGHT, -1.0, 13, secondary)
+	draw_string(ThemeDB.fallback_font, Vector2(w - 24.0, 52.0), _stats_text, HORIZONTAL_ALIGNMENT_RIGHT, -1.0, 10, secondary)
 
 	var center := Vector2(w * 0.5, h * 0.5)
 	draw_arc(center, 5.0, 0.0, TAU, 24, Color(0.91, 0.91, 0.81, 0.72), 1.4, true)

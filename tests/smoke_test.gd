@@ -25,14 +25,14 @@ func _run_smoke_test() -> void:
 	await process_frame
 
 	# Chunk loading is deliberately spread across frames to avoid movement hitches.
-	# Wait until the initial 5x5 neighbourhood is complete before checking it.
+	# Wait until the initial 3x3 neighbourhood is complete before checking it.
 	var initial_chunk_count := 0
-	for frame in range(100):
+	for frame in range(80):
 		await process_frame
 		initial_chunk_count = _count_chunks(game)
-		if initial_chunk_count >= 25:
+		if initial_chunk_count >= 9:
 			break
-	if initial_chunk_count < 25:
+	if initial_chunk_count < 9:
 		_fail("initial chunk grid did not finish loading; only %d chunks were created." % initial_chunk_count)
 		return
 
@@ -65,29 +65,25 @@ func _run_smoke_test() -> void:
 		return
 	var shader_code: String = terrain_material.shader.code
 	if not shader_code.contains("render_mode cull_disabled, world_vertex_coords;") or shader_code.contains("unshaded"):
-		_fail("terrain is not using the lit PBR-compatible material.")
+		_fail("terrain is not using the lit diffuse terrain material.")
 		return
-	if not shader_code.contains("NORMAL_MAP = mix(grass_normal, dirt_normal, path_mask);") or shader_code.contains("NORMAL_MAP = normalize(mix("):
-		_fail("encoded PBR normal maps are being normalized incorrectly.")
+	if shader_code.contains("NORMAL_MAP") or shader_code.contains("grass_normal_texture") or shader_code.contains("path_normal_texture"):
+		_fail("diagnostic terrain must not sample normal maps while resolving the black speckle artifact.")
 		return
-	if not shader_code.contains("NORMAL_MAP_DEPTH = 0.42;"):
-		_fail("mobile-friendly terrain normal-map depth is missing.")
-		return
-	if not shader_code.contains("ROUGHNESS = mix(grass_roughness, dirt_roughness, path_mask);"):
-		_fail("PBR terrain roughness maps are not being applied.")
+	if not shader_code.contains("ROUGHNESS = 0.94;"):
+		_fail("fixed matte terrain roughness is missing.")
 		return
 	if not shader_code.contains("smoothstep(2.05, 3.10, path_distance)"):
 		_fail("a continuous, clearly defined winding dirt path is missing.")
 		return
-	for texture_name in ["grass_texture", "path_texture", "grass_normal_texture", "path_normal_texture", "grass_roughness_texture", "path_roughness_texture"]:
+	for texture_name in ["grass_texture", "path_texture"]:
 		if terrain_material.get_shader_parameter(texture_name) == null:
 			_fail("terrain PBR texture failed to load: %s" % texture_name)
 			return
 	var mesh_arrays := terrain.mesh.surface_get_arrays(0)
 	var terrain_uvs: PackedVector2Array = mesh_arrays[Mesh.ARRAY_TEX_UV]
-	var terrain_tangents: PackedFloat32Array = mesh_arrays[Mesh.ARRAY_TANGENT]
-	if terrain_uvs.is_empty() or terrain_tangents.is_empty():
-		_fail("terrain texture coordinates or tangent basis is missing.")
+	if terrain_uvs.is_empty():
+		_fail("terrain texture coordinates are missing.")
 		return
 	var terrain_collider := game.get_node("Chunk_0_0/TerrainCollision/TerrainShape") as CollisionShape3D
 	if terrain_collider.shape == null or not (terrain_collider.shape is HeightMapShape3D):
@@ -117,11 +113,21 @@ func _run_smoke_test() -> void:
 		_fail("glow post-processing should be disabled for the stable pixel-shader test.")
 		return
 	var test_sun := game.get_node_or_null("LateAfternoonSun") as DirectionalLight3D
-	if test_sun == null or test_sun.shadow_enabled:
-		_fail("dynamic shadow maps were re-enabled.")
+	if test_sun == null or not test_sun.shadow_enabled:
+		_fail("bounded canopy shadows are not enabled.")
+		return
+	if test_sun.directional_shadow_mode != DirectionalLight3D.SHADOW_ORTHOGONAL or test_sun.directional_shadow_max_distance > 60.0:
+		_fail("sun shadows exceed the mobile shadow-distance budget.")
 		return
 
 	var hud := game.get_node("HUDLayer/TouchHUD")
+	hud.call("_process", 1.1)
+	if str(hud.get("_fps_text")).contains("--") or not str(hud.get("_fps_text")).begins_with("FPS "):
+		_fail("measured frame-rate diagnostics did not update.")
+		return
+	if str(hud.get("_stats_text")).contains("--") or not str(hud.get("_stats_text")).contains("DRAW") or not str(hud.get("_stats_text")).contains("PRIM"):
+		_fail("render workload diagnostics did not update.")
+		return
 	for signal_name in ["movement_changed", "look_changed", "jump_pressed", "sprint_toggled"]:
 		if hud.get_signal_connection_list(signal_name).is_empty():
 			_fail("touch HUD signal is not connected: %s" % signal_name)
@@ -177,19 +183,19 @@ func _run_smoke_test() -> void:
 	player.global_position = Vector3(4.0 * 48.0, 12.0, 0.0)
 	for frame in range(90):
 		await process_frame
-		if game.get_node_or_null("Chunk_6_0/Terrain") != null:
+		if game.get_node_or_null("Chunk_5_0/Terrain") != null:
 			break
-	if game.get_node_or_null("Chunk_6_0/Terrain") == null:
+	if game.get_node_or_null("Chunk_5_0/Terrain") == null:
 		_fail("world did not stream a terrain chunk around the distant player position.")
 		return
 	await process_frame
 	await process_frame
-	if game.get_node_or_null("Chunk_-3_0") != null:
+	if game.get_node_or_null("Chunk_0_0") != null:
 		_fail("distant world chunks were not unloaded when the player moved away.")
 		return
-	if _count_chunks(game) > 25:
+	if _count_chunks(game) > 9:
 		_fail("loaded chunk count exceeded the streaming budget.")
 		return
 
-	print("PASS: CC0 PBR grass/dirt with corrected normal decoding, wider trail, near/far tree LOD, varied rocks, clustered grass variants, smaller mobile chunk budget, collision, fullscreen, audio, movement, jumping and streaming.")
+	print("PASS: diffuse-only terrain diagnostic, bounded orthogonal canopy shadows, dense tree LOD, five irregular rock forms, clustered mixed vegetation, measured FPS/frame/CPU/draw/primitive diagnostics and 3x3 streaming.")
 	quit(0)
