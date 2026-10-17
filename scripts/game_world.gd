@@ -2,11 +2,11 @@ extends Node3D
 
 const CHUNK_SIZE: float = 48.0
 const CHUNK_CELLS: int = 32
-const CHUNK_RADIUS: int = 3
-const TREES_PER_CHUNK: int = 5
+const CHUNK_RADIUS: int = 2
+const TREES_PER_CHUNK: int = 6
 const ROCKS_PER_CHUNK: int = 5
-const GRASS_PER_CHUNK: int = 45
-const TEXTURE_WORLD_SIZE: float = 2.8
+const GRASS_PER_CHUNK: int = 42
+const TEXTURE_WORLD_SIZE: float = 3.6
 const MAX_CHUNKS_PER_FRAME: int = 1
 
 const PlayerController = preload("res://scripts/player_controller.gd")
@@ -21,9 +21,9 @@ var _chunk_queue: Array[Vector2i] = []
 var _queued_chunks: Dictionary = {}
 
 var _tree_model_parts: Array = []
-var _grass_model_parts: Array[Dictionary] = []
-var _rock_mesh: SphereMesh
-var _rock_materials: Array[StandardMaterial3D] = []
+var _far_tree_model_parts: Array = []
+var _grass_model_variants: Array = []
+var _rock_model_variants: Array = []
 var _terrain_material: ShaderMaterial
 var _grass_texture: Texture2D
 var _path_texture: Texture2D
@@ -79,7 +79,7 @@ func _create_atmosphere() -> void:
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.82
+	environment.ambient_light_energy = 1.0
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.tonemap_exposure = 1.0
 	environment.glow_enabled = false
@@ -135,7 +135,7 @@ void fragment() {
 	float path_center = 4.0 * sin(terrain_world_position.z * 0.022)
 		+ 2.15 * sin(terrain_world_position.z * 0.056 + 1.2);
 	float path_distance = abs(terrain_world_position.x - path_center);
-	float path_mask = 1.0 - smoothstep(1.72, 2.28, path_distance);
+	float path_mask = 1.0 - smoothstep(2.05, 3.10, path_distance);
 
 	vec3 grass_color = texture(grass_texture, world_uv).rgb;
 	vec3 dirt_color = texture(path_texture, world_uv).rgb;
@@ -144,9 +144,12 @@ void fragment() {
 	float grass_roughness = texture(grass_roughness_texture, world_uv).r;
 	float dirt_roughness = texture(path_roughness_texture, world_uv).r;
 
-	ALBEDO = mix(grass_color, dirt_color, path_mask);
-	NORMAL_MAP = normalize(mix(grass_normal, dirt_normal, path_mask));
-	NORMAL_MAP_DEPTH = 0.72;
+	// Small earthy lift keeps the trail readable under the warm, low-angle sky.
+	ALBEDO = mix(grass_color * vec3(1.04, 1.06, 1.00), dirt_color * vec3(1.16, 1.10, 1.02), path_mask);
+	// Normal maps are encoded RGB, not unit vectors. Normalizing sampled RGB before
+	// Godot decodes it tilts normals and can create extreme dark speckling on mobile.
+	NORMAL_MAP = mix(grass_normal, dirt_normal, path_mask);
+	NORMAL_MAP_DEPTH = 0.42;
 	ROUGHNESS = mix(grass_roughness, dirt_roughness, path_mask);
 }
 """
@@ -189,29 +192,40 @@ func _collect_model_parts(node: Node, parent_transform: Transform3D, parts: Arra
 		_collect_model_parts(child, accumulated_transform, parts)
 
 func _setup_vegetation_assets() -> void:
+	# Detailed species close to the player; lightweight 3D proxies for the horizon.
 	_tree_model_parts.clear()
 	_tree_model_parts.append(_load_model_parts("res://assets/models/japanese-maple-tree.glb"))
 	_tree_model_parts.append(_load_model_parts("res://assets/models/mature-scots-pine-tree.glb"))
 	_tree_model_parts.append(_load_model_parts("res://assets/models/mature-silver-birch-tree.glb"))
-	_grass_model_parts = _load_model_parts("res://assets/models/ornamental-grass-clump.glb")
+	_tree_model_parts.append(_load_model_parts("res://assets/models/mature-olive-tree.glb"))
 
-	_rock_mesh = SphereMesh.new()
-	_rock_mesh.radius = 1.0
-	_rock_mesh.height = 2.0
-	_rock_mesh.radial_segments = 18
-	_rock_mesh.rings = 10
-	var rock_colors := [
-		Color(0.31, 0.33, 0.30),
-		Color(0.25, 0.275, 0.26),
-		Color(0.36, 0.345, 0.30)
-	]
-	for color in rock_colors:
-		var rock_material := StandardMaterial3D.new()
-		rock_material.albedo_color = color
-		rock_material.roughness = 0.98
-		_rock_materials.append(rock_material)
+	_far_tree_model_parts.clear()
+	_far_tree_model_parts.append(_load_model_parts("res://assets/models/conifer-light.glb"))
+	_far_tree_model_parts.append(_load_model_parts("res://assets/models/oak-light.glb"))
+	_far_tree_model_parts.append(_load_model_parts("res://assets/models/maple-light.glb"))
+	_far_tree_model_parts.append(_load_model_parts("res://assets/models/linden-light.glb"))
 
-func _create_asset_multimeshes(chunk: Node3D, parts: Array[Dictionary], placements: Array, group_name: String) -> void:
+	# Several ground-cover shapes replace the repetitive single wheat-like clump.
+	_grass_model_variants.clear()
+	_grass_model_variants.append(_load_model_parts("res://assets/models/polyhaven-fern-02.glb"))
+	_grass_model_variants.append(_load_model_parts("res://assets/models/grass-tuft-short.glb"))
+	_grass_model_variants.append(_load_model_parts("res://assets/models/grass-tuft-medium.glb"))
+	_grass_model_variants.append(_load_model_parts("res://assets/models/ornamental-grass-clump.glb"))
+
+	# Photoreal boulder close up; lighter rock variants at distance.
+	_rock_model_variants.clear()
+	_rock_model_variants.append(_load_model_parts("res://assets/models/polyhaven-boulder-01.glb"))
+	_rock_model_variants.append(_load_model_parts("res://assets/models/weathered-sandstone-boulder.glb"))
+	_rock_model_variants.append(_load_model_parts("res://assets/models/layered-limestone-outcrop.glb"))
+
+func _create_asset_multimeshes(
+	chunk: Node3D,
+	parts: Array[Dictionary],
+	placements: Array,
+	group_name: String,
+	visibility_begin: float = 0.0,
+	visibility_end: float = 0.0
+) -> void:
 	if parts.is_empty() or placements.is_empty():
 		return
 	var part_index := 0
@@ -226,7 +240,9 @@ func _create_asset_multimeshes(chunk: Node3D, parts: Array[Dictionary], placemen
 		instances.instance_count = placements.size()
 		for i in range(placements.size()):
 			var entry: Dictionary = placements[i]
-			var base_basis := Basis(Vector3.UP, float(entry["angle"])).scaled(Vector3.ONE * float(entry["scale"]))
+			var raw_scale: Variant = entry.get("scale", 1.0)
+			var scale_vector: Vector3 = raw_scale if raw_scale is Vector3 else Vector3.ONE * float(raw_scale)
+			var base_basis := Basis(Vector3.UP, float(entry.get("angle", 0.0))).scaled(scale_vector)
 			var placement_transform := Transform3D(base_basis, entry["position"])
 			var part_transform: Transform3D = part["transform"]
 			instances.set_instance_transform(i, placement_transform * part_transform)
@@ -238,8 +254,19 @@ func _create_asset_multimeshes(chunk: Node3D, parts: Array[Dictionary], placemen
 			group.material_override = override_material
 		group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		group.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		group.visibility_range_begin = visibility_begin
+		group.visibility_range_end = visibility_end
+		group.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 		chunk.add_child(group)
 		part_index += 1
+
+func _chunk_center_distance(chunk_x: int, chunk_z: int) -> float:
+	if _player == null:
+		return 0.0
+	return Vector2(
+		float(chunk_x) * CHUNK_SIZE - _player.global_position.x,
+		float(chunk_z) * CHUNK_SIZE - _player.global_position.z
+	).length()
 
 func _chunk_coords(world_position: Vector3) -> Vector2i:
 	return Vector2i(
@@ -462,10 +489,13 @@ func _seed_for_chunk(chunk_x: int, chunk_z: int, stream_id: int) -> int:
 func _create_trees_for_chunk(chunk: Node3D, chunk_x: int, chunk_z: int) -> Array[Vector2]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _seed_for_chunk(chunk_x, chunk_z, 11)
-	var by_variant: Array = [[], [], []]
+	var distance := _chunk_center_distance(chunk_x, chunk_z)
+	var target_count := TREES_PER_CHUNK if distance < 42.0 else (4 if distance < 82.0 else 2)
+	var detail_by_variant: Array = [[], [], [], []]
+	var proxy_by_variant: Array = [[], [], [], []]
 	var positions: Array[Vector2] = []
 	var attempts := 0
-	while positions.size() < TREES_PER_CHUNK and attempts < TREES_PER_CHUNK * 60:
+	while positions.size() < target_count and attempts < target_count * 70:
 		attempts += 1
 		var local_x := rng.randf_range(-CHUNK_SIZE * 0.5 + 3.0, CHUNK_SIZE * 0.5 - 3.0)
 		var local_z := rng.randf_range(-CHUNK_SIZE * 0.5 + 3.0, CHUNK_SIZE * 0.5 - 3.0)
@@ -474,40 +504,54 @@ func _create_trees_for_chunk(chunk: Node3D, chunk_x: int, chunk_z: int) -> Array
 		var local_position := Vector2(local_x, local_z)
 		if Vector2(world_x, world_z).length() < 13.0:
 			continue
-		if absf(world_x - _path_x(world_z)) < 5.0:
+		if absf(world_x - _path_x(world_z)) < 5.4:
 			continue
-		if _too_close_to_points(local_position, positions, 4.2):
+		if _too_close_to_points(local_position, positions, rng.randf_range(4.8, 6.6)):
 			continue
-		var variant := rng.randi_range(0, 2)
-		var tree_scale := 1.0
-		if variant == 0:
-			tree_scale = rng.randf_range(0.95, 1.18)
-		elif variant == 1:
-			tree_scale = rng.randf_range(0.38, 0.52)
-		else:
-			tree_scale = rng.randf_range(0.46, 0.62)
-		by_variant[variant].append({
-			"position": Vector3(local_x, _rendered_ground_height(world_x, world_z), local_z),
-			"scale": tree_scale,
+
+		# Maple, pine, birch and a broad olive canopy; scales vary between individuals.
+		var variant := rng.randi_range(0, 3)
+		var scale_factor := rng.randf_range(0.72, 1.16)
+		if variant == 1:
+			scale_factor = rng.randf_range(0.78, 1.20)
+		elif variant == 2:
+			scale_factor = rng.randf_range(0.62, 1.02)
+		elif variant == 3:
+			scale_factor = rng.randf_range(0.72, 1.12)
+
+		var ground_y := _rendered_ground_height(world_x, world_z)
+		var tree_position := Vector3(local_x, ground_y, local_z)
+		detail_by_variant[variant].append({
+			"position": tree_position,
+			"scale": scale_factor,
+			"angle": rng.randf_range(0.0, TAU)
+		})
+
+		# Map detailed trees to related low-cost canopy proxies for distant views.
+		var proxy_variant := [2, 0, 3, 1][variant]
+		var proxy_scale := scale_factor * [0.72, 1.0, 0.74, 0.82][variant]
+		proxy_by_variant[proxy_variant].append({
+			"position": tree_position,
+			"scale": proxy_scale,
 			"angle": rng.randf_range(0.0, TAU)
 		})
 		positions.append(local_position)
 
-	for variant in range(3):
-		var placements: Array = by_variant[variant]
-		if placements.is_empty() or variant >= _tree_model_parts.size():
-			continue
-		var model_parts: Array[Dictionary] = _tree_model_parts[variant]
-		_create_asset_multimeshes(chunk, model_parts, placements, "RealTree_%d" % variant)
+	for variant in range(detail_by_variant.size()):
+		_create_asset_multimeshes(chunk, _tree_model_parts[variant] as Array[Dictionary], detail_by_variant[variant], "TreeDetail_%d" % variant, 0.0, 64.0)
+	for variant in range(proxy_by_variant.size()):
+		_create_asset_multimeshes(chunk, _far_tree_model_parts[variant] as Array[Dictionary], proxy_by_variant[variant], "TreeProxy_%d" % variant, 64.0, 160.0)
 	return positions
 
 func _create_rocks_for_chunk(chunk: Node3D, chunk_x: int, chunk_z: int, tree_positions: Array[Vector2]) -> Array[Vector2]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _seed_for_chunk(chunk_x, chunk_z, 23)
+	var distance := _chunk_center_distance(chunk_x, chunk_z)
+	var target_count := ROCKS_PER_CHUNK if distance < 42.0 else (3 if distance < 82.0 else 1)
 	var by_variant: Array = [[], [], []]
 	var positions: Array[Vector2] = []
 	var attempts := 0
-	while positions.size() < ROCKS_PER_CHUNK and attempts < ROCKS_PER_CHUNK * 60:
+	while positions.size() < target_count and attempts < target_count * 70:
 		attempts += 1
 		var local_x := rng.randf_range(-CHUNK_SIZE * 0.5 + 2.0, CHUNK_SIZE * 0.5 - 2.0)
 		var local_z := rng.randf_range(-CHUNK_SIZE * 0.5 + 2.0, CHUNK_SIZE * 0.5 - 2.0)
@@ -516,69 +560,111 @@ func _create_rocks_for_chunk(chunk: Node3D, chunk_x: int, chunk_z: int, tree_pos
 		var local_position := Vector2(local_x, local_z)
 		if Vector2(world_x, world_z).length() < 9.0:
 			continue
-		var path_distance := absf(world_x - _path_x(world_z))
-		if path_distance < 1.8:
+		if absf(world_x - _path_x(world_z)) < 3.4:
 			continue
-		if _too_close_to_points(local_position, tree_positions, 2.0):
+		if _too_close_to_points(local_position, tree_positions, 2.5):
 			continue
-		if _too_close_to_points(local_position, positions, 1.6):
+		if _too_close_to_points(local_position, positions, 2.0):
 			continue
-		var variant := rng.randi_range(0, 2)
-		var sx := rng.randf_range(0.35, 1.05)
-		var sy := rng.randf_range(0.22, 0.66)
-		var sz := rng.randf_range(0.32, 0.95)
+		var variant := rng.randi_range(1, 2) if distance >= 54.0 else rng.randi_range(0, 2)
+		var scale_vector := Vector3(rng.randf_range(0.52, 0.92), rng.randf_range(0.38, 0.72), rng.randf_range(0.50, 0.95))
+		if variant == 2:
+			scale_vector *= rng.randf_range(0.70, 0.95)
+		var ground_y := _rendered_ground_height(world_x, world_z)
 		by_variant[variant].append({
-			"position": Vector3(local_x, _rendered_ground_height(world_x, world_z) + sy * 0.88, local_z),
-			"scale": Vector3(sx, sy, sz),
+			"position": Vector3(local_x, ground_y + scale_vector.y * 0.42, local_z),
+			"scale": scale_vector,
 			"angle": rng.randf_range(0.0, TAU)
 		})
 		positions.append(local_position)
-	for variant in range(3):
-		var placements: Array = by_variant[variant]
-		if placements.is_empty():
-			continue
-		var instances := MultiMesh.new()
-		instances.transform_format = MultiMesh.TRANSFORM_3D
-		instances.mesh = _rock_mesh
-		instances.instance_count = placements.size()
-		for i in range(placements.size()):
-			var entry: Dictionary = placements[i]
-			var basis := Basis(Vector3.UP, float(entry["angle"])).scaled(entry["scale"])
-			instances.set_instance_transform(i, Transform3D(basis, entry["position"]))
-		var rock_group := MultiMeshInstance3D.new()
-		rock_group.name = "ExposedStone_%d" % variant
-		rock_group.multimesh = instances
-		rock_group.material_override = _rock_materials[variant]
-		rock_group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		chunk.add_child(rock_group)
+
+	for variant in range(by_variant.size()):
+		_create_asset_multimeshes(chunk, _rock_model_variants[variant] as Array[Dictionary], by_variant[variant], "RockType_%d" % variant)
 	return positions
 
 func _create_grass_for_chunk(chunk: Node3D, chunk_x: int, chunk_z: int, tree_positions: Array[Vector2], rock_positions: Array[Vector2]) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _seed_for_chunk(chunk_x, chunk_z, 37)
-	var placements: Array[Dictionary] = []
+	var distance := _chunk_center_distance(chunk_x, chunk_z)
+	var target_count := GRASS_PER_CHUNK if distance < 42.0 else (16 if distance < 82.0 else 4)
+	if target_count <= 0:
+		return
+
+	# Plant in distinct clusters with open gaps, rather than even grids of identical tufts.
+	var cluster_count := maxi(2, int(ceil(float(target_count) / 7.0)))
+	var clusters: Array[Vector2] = []
+	var cluster_attempts := 0
+	while clusters.size() < cluster_count and cluster_attempts < cluster_count * 24:
+		cluster_attempts += 1
+		var cx := rng.randf_range(-CHUNK_SIZE * 0.5 + 3.0, CHUNK_SIZE * 0.5 - 3.0)
+		var cz := rng.randf_range(-CHUNK_SIZE * 0.5 + 3.0, CHUNK_SIZE * 0.5 - 3.0)
+		var wx := float(chunk_x) * CHUNK_SIZE + cx
+		var wz := float(chunk_z) * CHUNK_SIZE + cz
+		var candidate := Vector2(cx, cz)
+		if Vector2(wx, wz).length() < 10.0:
+			continue
+		if absf(wx - _path_x(wz)) < 4.0:
+			continue
+		if _too_close_to_points(candidate, tree_positions, 2.5):
+			continue
+		if _too_close_to_points(candidate, rock_positions, 1.8):
+			continue
+		if _too_close_to_points(candidate, clusters, 5.0):
+			continue
+		clusters.append(candidate)
+	if clusters.is_empty():
+		return
+
+	var grouped: Array = [[], [], [], []]
+	var placed_count := 0
 	var attempts := 0
-	while placements.size() < GRASS_PER_CHUNK and attempts < GRASS_PER_CHUNK * 18:
+	while placed_count < target_count and attempts < target_count * 22:
 		attempts += 1
-		var local_x := rng.randf_range(-CHUNK_SIZE * 0.5 + 1.0, CHUNK_SIZE * 0.5 - 1.0)
-		var local_z := rng.randf_range(-CHUNK_SIZE * 0.5 + 1.0, CHUNK_SIZE * 0.5 - 1.0)
+		var cluster: Vector2 = clusters[rng.randi_range(0, clusters.size() - 1)]
+		var spread := rng.randf_range(0.55, 2.3)
+		var local_x := cluster.x + rng.randfn(0.0, spread)
+		var local_z := cluster.y + rng.randfn(0.0, spread)
+		if absf(local_x) > CHUNK_SIZE * 0.5 - 1.0 or absf(local_z) > CHUNK_SIZE * 0.5 - 1.0:
+			continue
 		var world_x := float(chunk_x) * CHUNK_SIZE + local_x
 		var world_z := float(chunk_z) * CHUNK_SIZE + local_z
 		var local_position := Vector2(local_x, local_z)
-		if Vector2(world_x, world_z).length() < 10.0:
+		if absf(world_x - _path_x(world_z)) < 3.5:
 			continue
-		if absf(world_x - _path_x(world_z)) < 3.0:
-			continue
-		if _too_close_to_points(local_position, tree_positions, 2.3):
+		if _too_close_to_points(local_position, tree_positions, 1.7):
 			continue
 		if _too_close_to_points(local_position, rock_positions, 1.0):
 			continue
-		placements.append({
+
+		# Ferns and small tufts dominate; ornamental/wheat-like grass is occasional.
+		var roll := rng.randf()
+		var variant := 0
+		if roll >= 0.46 and roll < 0.72:
+			variant = 1
+		elif roll >= 0.72 and roll < 0.92:
+			variant = 2
+		elif roll >= 0.92:
+			variant = 3
+		var scale_factor := 1.0
+		match variant:
+			0:
+				scale_factor = rng.randf_range(0.42, 0.72)
+			1:
+				scale_factor = rng.randf_range(0.90, 1.80)
+			2:
+				scale_factor = rng.randf_range(0.88, 1.60)
+			3:
+				scale_factor = rng.randf_range(0.28, 0.58)
+		grouped[variant].append({
 			"position": Vector3(local_x, _rendered_ground_height(world_x, world_z), local_z),
-			"scale": rng.randf_range(0.30, 0.68),
+			"scale": scale_factor,
 			"angle": rng.randf_range(0.0, TAU)
 		})
-	_create_asset_multimeshes(chunk, _grass_model_parts, placements, "RealGrass")
+		placed_count += 1
+
+	var group_names := ["GrassFern", "GrassShort", "GrassMedium", "GrassOrnamental"]
+	for variant in range(grouped.size()):
+		_create_asset_multimeshes(chunk, _grass_model_variants[variant] as Array[Dictionary], grouped[variant], group_names[variant])
 
 func _create_player() -> void:
 	_player = CharacterBody3D.new()
