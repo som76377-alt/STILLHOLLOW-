@@ -36,7 +36,7 @@ func _run_smoke_test() -> void:
 		_fail("initial chunk grid did not finish loading; only %d chunks were created." % initial_chunk_count)
 		return
 
-	for node_path in ["WorldEnvironment", "Chunk_0_0/Terrain", "Chunk_0_0/TerrainCollision/TerrainShape", "Player", "HUDLayer/TouchHUD", "Chunk_0_0/WindGrass", "Chunk_1_0/Terrain"]:
+	for node_path in ["WorldEnvironment", "Chunk_0_0/Terrain", "Chunk_0_0/TerrainCollision/TerrainShape", "Player", "HUDLayer/TouchHUD", "Chunk_0_0/RealGrass_00", "Chunk_1_0/Terrain"]:
 		if game.get_node_or_null(node_path) == null:
 			_fail("required game node is missing: %s" % node_path)
 			return
@@ -47,24 +47,24 @@ func _run_smoke_test() -> void:
 		return
 	var terrain_material := terrain.material_override as ShaderMaterial
 	if terrain_material == null or terrain_material.shader == null:
-		_fail("pixel terrain shader is missing.")
+		_fail("realistic terrain material is missing.")
 		return
 	var shader_code: String = terrain_material.shader.code
-	if not shader_code.contains("render_mode unshaded, cull_disabled, world_vertex_coords;"):
-		_fail("terrain is not using the artifact-safe world-space shader.")
+	if not shader_code.contains("render_mode cull_disabled, world_vertex_coords;") or shader_code.contains("unshaded"):
+		_fail("terrain is not using the lit PBR-compatible material.")
 		return
-	if not shader_code.contains("terrain_world_normal = normalize(NORMAL);") or shader_code.contains("dot(normalize(NORMAL),"):
-		_fail("terrain lighting is mixing view-space and world-space normals.")
+	if not shader_code.contains("NORMAL_MAP = normalize(mix(grass_normal, dirt_normal, path_mask));"):
+		_fail("PBR terrain normal maps are not blended across the grass/path materials.")
 		return
-	if not shader_code.contains("parallax_offset") or not shader_code.contains("relief_normal"):
-		_fail("normal-height relief and restrained parallax shading are missing.")
+	if not shader_code.contains("ROUGHNESS = mix(grass_roughness, dirt_roughness, path_mask);"):
+		_fail("PBR terrain roughness maps are not being applied.")
 		return
-	if not shader_code.contains("step(0.34, ndotl)") or not shader_code.contains("floor(clamp(lit_color"):
-		_fail("stepped pixel-lighting bands are missing.")
+	if not shader_code.contains("smoothstep(1.72, 2.28, path_distance)"):
+		_fail("a continuous, clearly defined winding dirt path is missing.")
 		return
-	for texture_name in ["grass_texture", "path_texture", "grass_normal_height", "path_normal_height"]:
+	for texture_name in ["grass_texture", "path_texture", "grass_normal_texture", "path_normal_texture", "grass_roughness_texture", "path_roughness_texture"]:
 		if terrain_material.get_shader_parameter(texture_name) == null:
-			_fail("terrain image resource failed to load: %s" % texture_name)
+			_fail("terrain PBR texture failed to load: %s" % texture_name)
 			return
 	var mesh_arrays := terrain.mesh.surface_get_arrays(0)
 	var terrain_uvs: PackedVector2Array = mesh_arrays[Mesh.ARRAY_TEX_UV]
@@ -174,5 +174,5 @@ func _run_smoke_test() -> void:
 		_fail("loaded chunk count exceeded the streaming budget.")
 		return
 
-	print("PASS: world-anchored pixel grass/path, normal-height relief maps, bounded parallax, explicit world-space stepped lighting, tangent mesh data, no shadow maps/glow, heightmap collision, fullscreen, wind/footsteps, walking, jumping, and chunk streaming.")
+	print("PASS: real CC0 PBR grass and dirt materials, blended winding path, textured instanced vegetation, tangent mesh data, no shadow maps/glow, heightmap collision, fullscreen, wind/footsteps, walking, jumping, and chunk streaming.")
 	quit(0)
