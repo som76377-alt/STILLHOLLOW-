@@ -489,7 +489,7 @@ func _top_color(gx: int, gz: int, height: int, tree_plan: Array[Dictionary]) -> 
 
 func _side_color(gx: int, gz: int, layer_y: int, face: int) -> Color:
 	var variation := 0.88 + _hash_cell(gx + face * 17, gz + layer_y * 23) * 0.20
-	var shade := [0.60, 0.48, 0.55, 0.40][face]
+	var shade: float = float([0.60, 0.48, 0.55, 0.40][face])
 	var base := Color(0.30, 0.23, 0.16) if layer_y >= 2 else Color(0.12, 0.15, 0.13)
 	if _is_path_cell(gx, gz) and layer_y >= 2:
 		base = Color(0.22, 0.18, 0.13)
