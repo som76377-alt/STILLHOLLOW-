@@ -247,12 +247,6 @@ func _chunk_coords(world_position: Vector3) -> Vector2i:
 		floori((world_position.z + CHUNK_SIZE * 0.5) / CHUNK_SIZE)
 	)
 
-func _chunk_coords(world_position: Vector3) -> Vector2i:
-	return Vector2i(
-		floori((world_position.x + CHUNK_SIZE * 0.5) / CHUNK_SIZE),
-		floori((world_position.z + CHUNK_SIZE * 0.5) / CHUNK_SIZE)
-	)
-
 func _refresh_chunks(force: bool = false) -> void:
 	var center := _chunk_coords(_player.global_position)
 	if not force and center == _active_chunk:
