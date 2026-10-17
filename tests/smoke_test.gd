@@ -114,7 +114,7 @@ func _run_smoke_test() -> void:
 			grounded_after_walk = true
 			break
 	if not grounded_after_walk:
-		_fail("traveller did not settle on block terrain before jump test.")
+		_fail("traveller did not settle after walking; pos=%s velocity=%s floor=%s." % [player.global_position, player.velocity, player.is_on_floor()])
 		return
 	player.request_jump()
 	for frame in range(3):
