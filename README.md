@@ -9,10 +9,10 @@ A private, phone-first first-person exploration game prototype built with Godot.
 - Landscape-first Android build.
 - First-person walking, running, jumping, and swipe-to-look.
 - On-screen movement joystick and action buttons.
-- A seed-based hilly terrain patch, a winding earth path, simple tree variants, exposed stones, and wind-animated grass.
+- A seed-based hilly terrain patch, a clearly defined winding dirt path, CC0 PBR grass-and-soil ground materials, three textured tree species, exposed stones, and instanced natural grass clumps.
 - A small smoke test that checks that the main scene, terrain, player camera, atmosphere, and touch HUD load.
 
-The procedural vegetation is **prototype geometry**, not the final art standard. In particular, the tree models are not yet image-matched hero assets. They are a temporary way to test scale, movement, lighting, mobile controls, and the APK pipeline. We'll replace or rebuild important assets against real reference images rather than passing off placeholders as finished art.
+The current field-test art direction uses real seamless PBR maps and real textured GLB vegetation rather than pixel-art patches or hand-built low-poly trees. These external art assets are CC0 and are fetched by `tools/fetch_cc0_assets.sh` before Godot imports the project. Texture maps are from Poly Haven (`leafy_grass`, `dirt`); tree and grass-clump models are from the Innerscene public-domain library. The initial selection is optimized to 1K texture maps and instanced model geometry for phone testing. The path is procedurally shaped, with a full-width dirt material and a blended edge.
 
 ## Download and try the latest build
 
@@ -40,7 +40,9 @@ A green workflow means the automated import/smoke test/export succeeded; it does
 - **project.godot** — project and mobile renderer settings.
 - **export_presets.cfg** — Android debug export configuration.
 - **scenes/main.tscn** — main entry scene.
-- **scripts/game_world.gd** — generated test environment and scene setup.
+- **scripts/game_world.gd** — generated test environment, terrain PBR material, and instanced vegetation.
+- **tools/fetch_cc0_assets.sh** — fetches the pinned CC0 texture/model source assets required before running or importing the project.
+- **assets/ASSET_SOURCES.md** — external source URLs and license notes for art assets.
 - **scripts/player_controller.gd** — first-person physics and camera control.
 - **scripts/touch_hud.gd** — landscape touch controls and compact field-test HUD.
 - **tests/smoke_test.gd** — headless scene smoke test.
