@@ -139,7 +139,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2(22.0, 20.0), Vector2(252.0, 57.0)), panel_color, true)
 	draw_rect(Rect2(Vector2(22.0, 20.0), Vector2(3.0, 57.0)), accent, true)
 	draw_string(ThemeDB.fallback_font, Vector2(39.0, 43.0), "STILLHOLLOW", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 17, primary)
-	draw_string(ThemeDB.fallback_font, Vector2(39.0, 62.0), "FIELD TEST 11   /   FOREST DIAGNOSTICS", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 10, secondary)
+	draw_string(ThemeDB.fallback_font, Vector2(39.0, 62.0), "2.5D BLOCK WORLD   /   GLYPH TEST", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 10, secondary)
 	draw_string(ThemeDB.fallback_font, Vector2(w - 24.0, 35.0), _fps_text, HORIZONTAL_ALIGNMENT_RIGHT, -1.0, 13, secondary)
 	draw_string(ThemeDB.fallback_font, Vector2(w - 24.0, 52.0), _stats_text, HORIZONTAL_ALIGNMENT_RIGHT, -1.0, 10, secondary)
 

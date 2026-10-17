@@ -3,10 +3,10 @@ config_version=5
 [application]
 
 config/name="STILLHOLLOW"
-config/description="A first-person world exploration prototype."
+config/description="A 2.5D block world with a glyph-rendered dark-fantasy visual style."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
-config/version="0.1.7"
+config/version="0.2.0"
 
 [display]
 
