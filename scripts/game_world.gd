@@ -528,8 +528,8 @@ func _create_trees_for_chunk(chunk: Node3D, chunk_x: int, chunk_z: int) -> Array
 		})
 
 		# Map detailed trees to related low-cost canopy proxies for distant views.
-		var proxy_variant := [2, 0, 3, 1][variant]
-		var proxy_scale := scale_factor * [0.72, 1.0, 0.74, 0.82][variant]
+		var proxy_variant: int = [2, 0, 3, 1][variant]
+		var proxy_scale: float = scale_factor * float([0.72, 1.0, 0.74, 0.82][variant])
 		proxy_by_variant[proxy_variant].append({
 			"position": tree_position,
 			"scale": proxy_scale,
