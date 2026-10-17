@@ -2,5 +2,5 @@
 
 [ext_resource type="Script" path="res://scripts/game_world.gd" id="1_world"]
 
-[node name="STILLHOLLOW" type="Node3D"]
+[node name="STILLHOLLOW_GLYPHBOUND" type="Node3D"]
 script = ExtResource("1_world")

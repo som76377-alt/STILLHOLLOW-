@@ -1,39 +1,39 @@
-name: STILLHOLLOW Android APK
+name: STILLHOLLOW Glyphbound Android Prototype
 
 on:
   push:
     branches:
       - main
+      - ascii-2p5d-prototype
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Each run has independent visibility; per-step timeouts stop silent hangs.
 concurrency:
-  group: stillhollow-android-${{ github.run_id }}
+  group: stillhollow-glyphbound-android-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
   build-android-debug:
-    name: Build and validate Field Test 11
+    name: Build and validate Glyphbound 2.5D
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - name: Check out source
         uses: actions/checkout@v4
         with:
           lfs: true
 
-      - name: Fetch CC0 terrain textures and vegetation models
-        timeout-minutes: 6
+      - name: Validate self-contained procedural assets
+        timeout-minutes: 2
         shell: bash
         run: |
           set -euo pipefail
           bash tools/fetch_cc0_assets.sh
 
       - name: Import Godot project resources
-        timeout-minutes: 6
+        timeout-minutes: 5
         shell: bash
         run: |
           set -euo pipefail
@@ -41,10 +41,10 @@ jobs:
             -v "$GITHUB_WORKSPACE:/workspace" \
             -w /workspace \
             barichello/godot-ci:4.7.2 \
-            bash -lc 'set -euo pipefail; timeout 240s godot --headless --editor --path . --quit'
+            bash -lc 'set -euo pipefail; timeout 180s godot --headless --editor --path . --quit'
 
-      - name: Run gameplay and terrain smoke tests
-        timeout-minutes: 6
+      - name: Run Glyphbound gameplay and rendering smoke tests
+        timeout-minutes: 5
         shell: bash
         run: |
           set -euo pipefail
@@ -52,7 +52,7 @@ jobs:
             -v "$GITHUB_WORKSPACE:/workspace" \
             -w /workspace \
             barichello/godot-ci:4.7.2 \
-            bash -lc 'set -euo pipefail; timeout 240s godot --headless --path . --script res://tests/smoke_test.gd'
+            bash -lc 'set -euo pipefail; timeout 180s godot --headless --path . --script res://tests/smoke_test.gd'
 
       - name: Export Android debug APK
         timeout-minutes: 8
@@ -64,7 +64,7 @@ jobs:
             -v "$GITHUB_WORKSPACE:/workspace" \
             -w /workspace \
             barichello/godot-ci:4.7.2 \
-            bash -lc 'set -euo pipefail; timeout 360s godot --headless --verbose --path . --export-debug "Android" "/workspace/build/STILLHOLLOW-debug.apk" 2>&1 | tee /workspace/build/export.log; test -s /workspace/build/STILLHOLLOW-debug.apk'
+            bash -lc 'set -euo pipefail; timeout 360s godot --headless --verbose --path . --export-debug "Android" "/workspace/build/STILLHOLLOW-Glyphbound-debug.apk" 2>&1 | tee /workspace/build/export.log; test -s /workspace/build/STILLHOLLOW-Glyphbound-debug.apk'
 
       - name: Verify APK signature
         timeout-minutes: 3
@@ -75,14 +75,14 @@ jobs:
             -v "$GITHUB_WORKSPACE:/workspace" \
             -w /workspace \
             barichello/godot-ci:4.7.2 \
-            bash -lc 'set -euo pipefail; /usr/lib/android-sdk/build-tools/33.0.2/apksigner verify --verbose /workspace/build/STILLHOLLOW-debug.apk'
+            bash -lc 'set -euo pipefail; /usr/lib/android-sdk/build-tools/33.0.2/apksigner verify --verbose /workspace/build/STILLHOLLOW-Glyphbound-debug.apk'
 
       - name: Upload APK and export log
         uses: actions/upload-artifact@v4
         with:
-          name: STILLHOLLOW-Android-debug
+          name: STILLHOLLOW-Glyphbound-Android
           path: |
-            build/STILLHOLLOW-debug.apk
+            build/STILLHOLLOW-Glyphbound-debug.apk
             build/export.log
           if-no-files-found: error
           retention-days: 7

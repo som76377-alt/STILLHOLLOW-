@@ -1,126 +1,136 @@
 extends CharacterBody3D
 
-const WALK_SPEED: float = 3.0
-const RUN_SPEED: float = 4.8
-const GROUND_ACCELERATION: float = 9.0
-const AIR_ACCELERATION: float = 2.5
-const JUMP_SPEED: float = 4.1
-const LOOK_SENSITIVITY: float = 0.0027
-const CAMERA_EYE_HEIGHT: float = 1.61
+signal landed
+
+const WALK_SPEED: float = 3.7
+const RUN_SPEED: float = 5.5
+const GROUND_ACCEL: float = 17.0
+const AIR_ACCEL: float = 4.0
+const JUMP_SPEED: float = 5.4
+const STEP_UP_HEIGHT: float = 0.86
+const GRAVITY: float = 16.5
 
 var movement_input: Vector2 = Vector2.ZERO
-var look_delta: Vector2 = Vector2.ZERO
 var sprint_enabled: bool = false
 var jump_requested: bool = false
 
-var _camera_pivot: Node3D
-var _camera: Camera3D
-var _footstep_player: AudioStreamPlayer
-var _wind_player: AudioStreamPlayer
-var _footstep_streams: Array[AudioStreamWAV] = []
-var _audio_rng: RandomNumberGenerator = RandomNumberGenerator.new()
-var _pitch: float = 0.0
-var _jump_key_was_down: bool = false
-var _bob_phase: float = 0.0
-var _step_timer: float = 0.0
-var _step_impulse: float = 0.0
-var _landing_impulse: float = 0.0
-var _was_walking: bool = false
-var _footsteps_played: int = 0
-var _gravity: float = 9.8
+var _body_visual: Node3D
+var _left_foot: MeshInstance3D
+var _right_foot: MeshInstance3D
+var _lantern: Node3D
+var _glyph_marker: Marker3D
+var _elapsed: float = 0.0
+var _was_on_floor: bool = false
 
 func _ready() -> void:
-	_camera_pivot = get_node("CameraPivot") as Node3D
-	_camera = _camera_pivot.get_node("Camera3D") as Camera3D
-	_gravity = float(ProjectSettings.get_setting("physics/3d/default_gravity"))
-	_audio_rng.randomize()
-	_setup_footsteps()
-	floor_snap_length = 0.35
+	name = "Player"
+	floor_snap_length = 0.48
 	floor_max_angle = deg_to_rad(48.0)
-	safe_margin = 0.03
+	safe_margin = 0.025
+	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
 
-func _setup_footsteps() -> void:
-	_footstep_player = AudioStreamPlayer.new()
-	_footstep_player.name = "FootstepAudio"
-	_footstep_player.volume_db = -8.0
-	_footstep_player.max_polyphony = 1
-	add_child(_footstep_player)
-	# Small procedural PCM sounds avoid a large asset dependency and are generated once.
-	_footstep_streams.append(_make_footstep_stream(0))
-	_footstep_streams.append(_make_footstep_stream(1))
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.27
+	capsule.height = 1.58
+	var collision := CollisionShape3D.new()
+	collision.name = "BodyCollider"
+	collision.shape = capsule
+	collision.position.y = 0.79
+	add_child(collision)
 
-	_wind_player = AudioStreamPlayer.new()
-	_wind_player.name = "AmbientWindAudio"
-	_wind_player.volume_db = -16.0
-	_wind_player.stream = _make_wind_stream()
-	add_child(_wind_player)
-	_wind_player.play()
+	_body_visual = Node3D.new()
+	_body_visual.name = "VisualRoot"
+	add_child(_body_visual)
+	_create_character_meshes()
 
-func _make_footstep_stream(variant: int) -> AudioStreamWAV:
-	const SAMPLE_RATE: int = 22050
-	const DURATION: float = 0.115
-	var sample_count := int(SAMPLE_RATE * DURATION)
-	var pcm := PackedByteArray()
-	pcm.resize(sample_count * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 9029 + variant * 881
-	var low_pass: float = 0.0
-	for i in range(sample_count):
-		var t := float(i) / float(SAMPLE_RATE)
-		var progress := float(i) / float(sample_count)
-		var noise := rng.randf_range(-1.0, 1.0)
-		low_pass = lerpf(low_pass, noise, 0.16 if variant == 0 else 0.23)
-		var envelope := pow(1.0 - progress, 1.7) * exp(-t * 3.5)
-		var body_frequency := 64.0 if variant == 0 else 79.0
-		var body := sin(TAU * body_frequency * t) * exp(-t * 27.0)
-		var grit := low_pass * 0.42 + noise * (0.075 if variant == 0 else 0.11)
-		var sample := clampf((grit + body * 0.30) * envelope, -1.0, 1.0)
-		pcm.encode_s16(i * 2, int(sample * 22000.0))
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = SAMPLE_RATE
-	stream.stereo = false
-	stream.data = pcm
-	return stream
+func _flat_material(color: Color, emissive: bool = false) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.93
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if emissive:
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.emission_enabled = true
+		material.emission = color
+		material.emission_energy_multiplier = 1.5
+	return material
 
-func _make_wind_stream() -> AudioStreamWAV:
-	const SAMPLE_RATE: int = 22050
-	const DURATION: float = 6.0
-	var sample_count := int(SAMPLE_RATE * DURATION)
-	var floats := PackedFloat32Array()
-	floats.resize(sample_count)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 771923
-	var low_noise: float = 0.0
-	for i in range(sample_count):
-		var t := float(i) / float(SAMPLE_RATE)
-		var white_noise := rng.randf_range(-1.0, 1.0)
-		low_noise = lerpf(low_noise, white_noise, 0.035)
-		var slow_gust := 0.70 + 0.30 * sin(TAU * 0.19 * t + 0.8) * sin(TAU * 0.07 * t + 0.3)
-		var soft_rumble := sin(TAU * 82.0 * t) * 0.045
-		var sample := (low_noise * 0.78 + white_noise * 0.045 + soft_rumble) * slow_gust
-		# A short edge fade prevents a click at the loop boundary.
-		var edge_fade := minf(1.0, minf(float(i) / (SAMPLE_RATE * 0.18), float(sample_count - 1 - i) / (SAMPLE_RATE * 0.18)))
-		floats[i] = sample * clampf(edge_fade, 0.0, 1.0)
-	var pcm := PackedByteArray()
-	pcm.resize(sample_count * 2)
-	for i in range(sample_count):
-		pcm.encode_s16(i * 2, int(clampf(floats[i], -1.0, 1.0) * 26000.0))
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = SAMPLE_RATE
-	stream.stereo = false
-	stream.data = pcm
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_begin = 0
-	stream.loop_end = sample_count
-	return stream
+func _add_mesh(parent: Node3D, mesh: Mesh, material: Material, node_name: String, at: Vector3) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.position = at
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	return instance
+
+func _create_character_meshes() -> void:
+	var cloak_material := _flat_material(Color(0.055, 0.085, 0.105))
+	var cloth_material := _flat_material(Color(0.15, 0.22, 0.22))
+	var hood_material := _flat_material(Color(0.035, 0.045, 0.065))
+	var boot_material := _flat_material(Color(0.105, 0.085, 0.075))
+	var rune_material := _flat_material(Color(0.20, 0.90, 0.83), true)
+	var warm_rune_material := _flat_material(Color(0.98, 0.68, 0.30), true)
+
+	var coat := CylinderMesh.new()
+	coat.top_radius = 0.20
+	coat.bottom_radius = 0.34
+	coat.height = 0.88
+	coat.radial_segments = 6
+	_add_mesh(_body_visual, coat, cloak_material, "CloakBody", Vector3(0.0, 0.76, 0.0))
+
+	var chest := BoxMesh.new()
+	chest.size = Vector3(0.38, 0.45, 0.27)
+	_add_mesh(_body_visual, chest, cloth_material, "Chest", Vector3(0.0, 0.91, -0.015))
+
+	var head := SphereMesh.new()
+	head.radius = 0.22
+	head.height = 0.44
+	head.radial_segments = 8
+	head.rings = 5
+	_add_mesh(_body_visual, head, hood_material, "Hood", Vector3(0.0, 1.45, 0.0))
+
+	var hood_peak := BoxMesh.new()
+	hood_peak.size = Vector3(0.20, 0.18, 0.34)
+	_add_mesh(_body_visual, hood_peak, hood_material, "HoodPeak", Vector3(0.0, 1.39, -0.11))
+
+	var arm_mesh := BoxMesh.new()
+	arm_mesh.size = Vector3(0.15, 0.47, 0.18)
+	_add_mesh(_body_visual, arm_mesh, cloth_material, "LeftSleeve", Vector3(-0.30, 0.91, -0.01))
+	_add_mesh(_body_visual, arm_mesh, cloth_material, "RightSleeve", Vector3(0.30, 0.91, -0.02))
+
+	var foot_mesh := BoxMesh.new()
+	foot_mesh.size = Vector3(0.22, 0.27, 0.34)
+	_left_foot = _add_mesh(_body_visual, foot_mesh, boot_material, "LeftFoot", Vector3(-0.14, 0.14, -0.015))
+	_right_foot = _add_mesh(_body_visual, foot_mesh, boot_material, "RightFoot", Vector3(0.14, 0.14, 0.015))
+
+	# A hovering glyph lantern is the visual focal point for the ASCII effects.
+	# It is a passive light prop, not an attack item or combat mechanic.
+	_lantern = Node3D.new()
+	_lantern.name = "GlyphLantern"
+	_lantern.position = Vector3(0.39, 1.18, -0.08)
+	_body_visual.add_child(_lantern)
+
+	var crystal_mesh := SphereMesh.new()
+	crystal_mesh.radius = 0.115
+	crystal_mesh.height = 0.23
+	crystal_mesh.radial_segments = 8
+	crystal_mesh.rings = 4
+	_add_mesh(_lantern, crystal_mesh, rune_material, "GlowCore", Vector3.ZERO)
+
+	var crystal_frame := BoxMesh.new()
+	crystal_frame.size = Vector3(0.19, 0.19, 0.19)
+	var frame := _add_mesh(_lantern, crystal_frame, warm_rune_material, "SigilFrame", Vector3.ZERO)
+	frame.rotation_degrees = Vector3(25.0, 0.0, 45.0)
+
+	_glyph_marker = Marker3D.new()
+	_glyph_marker.name = "GlyphFocus"
+	_glyph_marker.position = Vector3.ZERO
+	_lantern.add_child(_glyph_marker)
 
 func set_movement_input(value: Vector2) -> void:
 	movement_input = value.limit_length(1.0)
-
-func add_look_delta(value: Vector2) -> void:
-	look_delta += value
 
 func request_jump() -> void:
 	jump_requested = true
@@ -129,95 +139,57 @@ func set_sprinting(value: bool) -> void:
 	sprint_enabled = value
 
 func _physics_process(delta: float) -> void:
-	_apply_look()
+	_elapsed += delta
 	var keyboard := Vector2(
-		float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)),
-		float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W))
+		float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
+		float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))
 	)
 	if keyboard.length_squared() > 0.0:
 		keyboard = keyboard.normalized()
+	var intent := keyboard if keyboard.length_squared() > 0.0 else movement_input
+	var desired := Vector3(intent.x, 0.0, intent.y)
+	if desired.length_squared() > 1.0:
+		desired = desired.normalized()
 
-	var intent := movement_input
-	if keyboard.length_squared() > 0.0:
-		intent = keyboard
-	var input_direction := Vector3(intent.x, 0.0, intent.y)
-	input_direction = global_transform.basis * input_direction
-	input_direction.y = 0.0
-	if input_direction.length_squared() > 1.0:
-		input_direction = input_direction.normalized()
+	var speed := RUN_SPEED if sprint_enabled or Input.is_key_pressed(KEY_SHIFT) else WALK_SPEED
+	var acceleration := GROUND_ACCEL if is_on_floor() else AIR_ACCEL
+	velocity.x = move_toward(velocity.x, desired.x * speed, acceleration * delta)
+	velocity.z = move_toward(velocity.z, desired.z * speed, acceleration * delta)
 
-	var is_running := sprint_enabled or Input.is_key_pressed(KEY_SHIFT)
-	var speed := RUN_SPEED if is_running else WALK_SPEED
-	var acceleration := GROUND_ACCELERATION if is_on_floor() else AIR_ACCELERATION
-	velocity.x = move_toward(velocity.x, input_direction.x * speed, acceleration * delta)
-	velocity.z = move_toward(velocity.z, input_direction.z * speed, acceleration * delta)
-
-	var jump_key_down := Input.is_key_pressed(KEY_SPACE)
-	if jump_key_down and not _jump_key_was_down:
-		jump_requested = true
-	_jump_key_was_down = jump_key_down
 	if not is_on_floor():
-		velocity.y -= _gravity * delta
+		velocity.y -= GRAVITY * delta
 	elif velocity.y < 0.0:
 		velocity.y = 0.0
-	if jump_requested and is_on_floor():
+	if (jump_requested or Input.is_key_pressed(KEY_SPACE)) and is_on_floor():
 		velocity.y = JUMP_SPEED
 	jump_requested = false
 
-	var was_on_floor := is_on_floor()
-	var impact_velocity_y := velocity.y
+	# A short step assist lets the character traverse block ledges instead of snagging
+	# on every vertical voxel face. Tall walls remain solid.
+	var flat_motion := Vector3(velocity.x * delta, 0.0, velocity.z * delta)
+	if is_on_floor() and flat_motion.length_squared() > 0.0001 and test_move(global_transform, flat_motion):
+		var raised_transform := global_transform
+		raised_transform.origin.y += STEP_UP_HEIGHT
+		if not test_move(raised_transform, flat_motion):
+			global_position.y += STEP_UP_HEIGHT
+
+	var was_grounded := is_on_floor()
 	move_and_slide()
-	if not was_on_floor and is_on_floor():
-		_landing_impulse = clampf(absf(impact_velocity_y) * 0.0015, 0.0, 0.026)
-	_update_camera_motion(delta, is_running)
+	if not was_grounded and is_on_floor():
+		landed.emit()
 
-func _apply_look() -> void:
-	if look_delta.length_squared() == 0.0:
-		return
-	rotate_y(-look_delta.x * LOOK_SENSITIVITY)
-	_pitch = clampf(_pitch - look_delta.y * LOOK_SENSITIVITY, deg_to_rad(-78.0), deg_to_rad(78.0))
-	_camera_pivot.rotation.x = _pitch
-	look_delta = Vector2.ZERO
+	if desired.length_squared() > 0.02:
+		var target_yaw := atan2(-desired.x, -desired.z)
+		rotation.y = lerp_angle(rotation.y, target_yaw, minf(1.0, delta * 8.0))
 
-func _play_footstep(is_running: bool) -> void:
-	if _footstep_streams.is_empty():
-		return
-	_footstep_player.stream = _footstep_streams[_footsteps_played % _footstep_streams.size()]
-	_footstep_player.pitch_scale = _audio_rng.randf_range(0.94, 1.05) * (1.04 if is_running else 0.97)
-	_footstep_player.play()
-	_footsteps_played += 1
-	_step_impulse = 0.017 if not is_running else 0.024
-
-func _update_camera_motion(delta: float, is_running: bool) -> void:
-	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
-	var grounded_moving := is_on_floor() and horizontal_speed > 0.45
-	var step_interval := 0.32 if is_running else 0.44
-	var bob_offset: float = 0.0
-	var sway_x: float = 0.0
-	var roll_target: float = 0.0
-
-	if grounded_moving:
-		if not _was_walking:
-			_step_timer = step_interval * 0.45
-		else:
-			_step_timer -= delta
-		if _step_timer <= 0.0:
-			_play_footstep(is_running)
-			_step_timer = step_interval
-		_bob_phase += delta * TAU / step_interval
-		var bob_strength := 0.021 if not is_running else 0.029
-		bob_offset = sin(_bob_phase) * bob_strength
-		sway_x = sin(_bob_phase * 0.5) * (0.006 if not is_running else 0.009)
-		roll_target = sin(_bob_phase * 0.5) * (0.0022 if not is_running else 0.0032)
-	else:
-		_step_timer = 0.0
-
-	_was_walking = grounded_moving
-	_step_impulse = move_toward(_step_impulse, 0.0, delta * 0.11)
-	_landing_impulse = move_toward(_landing_impulse, 0.0, delta * 0.18)
-	var target_y := CAMERA_EYE_HEIGHT + bob_offset - _step_impulse - _landing_impulse
-	_camera_pivot.position.y = lerpf(_camera_pivot.position.y, target_y, minf(1.0, delta * 12.0))
-	_camera_pivot.position.x = lerpf(_camera_pivot.position.x, sway_x, minf(1.0, delta * 8.0))
-	_camera_pivot.rotation.z = lerpf(_camera_pivot.rotation.z, roll_target, minf(1.0, delta * 8.0))
-	# Preserve the smooth sprint FOV effect already validated on the phone.
-	_camera.fov = lerpf(_camera.fov, 80.0 if is_running else 76.0, minf(1.0, delta * 4.0))
+	var speed_amount := Vector2(velocity.x, velocity.z).length()
+	var stride := sin(_elapsed * (13.5 if sprint_enabled else 9.5))
+	var swing := stride * clampf(speed_amount / RUN_SPEED, 0.0, 1.0) * 0.23
+	_left_foot.position.y = 0.14 + maxf(0.0, swing) * 0.23
+	_right_foot.position.y = 0.14 + maxf(0.0, -swing) * 0.23
+	_left_foot.position.z = -0.015 + swing * 0.30
+	_right_foot.position.z = 0.015 - swing * 0.30
+	_body_visual.position.y = sin(_elapsed * 5.0) * 0.018 if speed_amount > 0.35 and is_on_floor() else 0.0
+	if _lantern != null:
+		_lantern.position.y = 1.18 + sin(_elapsed * 2.6) * 0.065
+		_lantern.rotation.y = _elapsed * 0.72
