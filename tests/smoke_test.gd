@@ -45,6 +45,11 @@ func _run_tests() -> void:
 			_fail("required prototype node is missing: %s" % node_path)
 			return
 
+	var camera_rig := game.get_node("CameraRig") as Node3D
+	var player_root := game.get_node("Player") as CharacterBody3D
+	if camera_rig.global_position.distance_to(player_root.global_position) > 0.1:
+		_fail("the camera rig did not initialize at the player's world position.")
+		return
 	var camera := game.get_node("CameraRig/Camera3D") as Camera3D
 	if camera.projection != Camera3D.PROJECTION_ORTHOGONAL:
 		_fail("the 2.5D-style orthographic camera is not active.")
@@ -56,6 +61,14 @@ func _run_tests() -> void:
 	var terrain := game.get_node("Chunk_0_0/BlockMesh") as MeshInstance3D
 	if terrain.mesh == null or terrain.mesh.get_surface_count() == 0:
 		_fail("block terrain mesh was empty.")
+		return
+	var block_collision := game.get_node("Chunk_0_0/BlockCollision") as StaticBody3D
+	var first_block_shape := game.get_node("Chunk_0_0/BlockCollision/BlockShape") as CollisionShape3D
+	if first_block_shape.shape == null or not (first_block_shape.shape is BoxShape3D):
+		_fail("block collision must use a real merged box collider, not render-mesh triangle soup.")
+		return
+	if block_collision.get_child_count() < 2:
+		_fail("greedy block collision did not generate terrain column regions.")
 		return
 	if not terrain.material_override is StandardMaterial3D:
 		_fail("terrain does not use the authored block material.")
@@ -104,7 +117,13 @@ func _run_tests() -> void:
 			grounded = true
 			break
 	if not grounded:
-		_fail("player did not settle onto the block terrain; position=%s velocity=%s" % [player.global_position, player.velocity])
+		var start_cell_height: float = game.call("_surface_height", 0, 0)
+		_fail("player did not settle on the block collision. spawn_surface_y=%.3f player_y=%.3f vertical_velocity=%.3f colliders=%d" % [
+			start_cell_height,
+			player.global_position.y,
+			player.velocity.y,
+			block_collision.get_child_count()
+		])
 		return
 
 	var start_position := player.global_position

@@ -146,8 +146,10 @@ func _create_player() -> void:
 func _create_camera() -> void:
 	_camera_rig = Node3D.new()
 	_camera_rig.name = "CameraRig"
-	_camera_rig.global_position = _player.global_position
+	# global_position is only valid after the rig enters the scene tree.
 	add_child(_camera_rig)
+	_camera_rig.global_position = _player.global_position
+
 	_camera = Camera3D.new()
 	_camera.name = "Camera3D"
 	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -307,15 +309,73 @@ func _create_chunk(chunk_x: int, chunk_z: int) -> void:
 	var collision_body := StaticBody3D.new()
 	collision_body.name = "BlockCollision"
 	chunk.add_child(collision_body)
-	var collision := CollisionShape3D.new()
-	collision.name = "BlockShape"
-	collision.shape = mesh.create_trimesh_shape()
-	collision_body.add_child(collision)
+	# Use merged box columns for dependable step collisions. This avoids relying on
+	# a triangle soup derived from the colored render mesh for the player's floor.
+	_build_block_collision(chunk_x, chunk_z, collision_body)
 
 	_create_tree_batches(chunk, chunk_x, chunk_z, roots)
 	_chunks[key] = chunk
 	if _ascii_field != null:
 		_ascii_field.call("set_chunk_glyphs", key, _make_chunk_glyphs(chunk_x, chunk_z))
+
+func _build_block_collision(chunk_x: int, chunk_z: int, collision_body: StaticBody3D) -> void:
+	# Greedily merge neighbouring cells with equal top heights into rectangular
+	# column colliders. Every region spans from the blockworld base to its top,
+	# so adjacent stepped columns have no gaps and ledges remain physically solid.
+	var claimed := PackedByteArray()
+	claimed.resize(CHUNK_CELLS * CHUNK_CELLS)
+	var shape_number := 0
+
+	for local_z in range(CHUNK_CELLS):
+		for local_x in range(CHUNK_CELLS):
+			var index := local_z * CHUNK_CELLS + local_x
+			if claimed[index] != 0:
+				continue
+
+			var global_x := chunk_x * CHUNK_CELLS + local_x
+			var global_z := chunk_z * CHUNK_CELLS + local_z
+			var top_y := _surface_height(global_x, global_z)
+
+			var run_width := 1
+			while local_x + run_width < CHUNK_CELLS:
+				var next_index := local_z * CHUNK_CELLS + local_x + run_width
+				if claimed[next_index] != 0:
+					break
+				var next_x := chunk_x * CHUNK_CELLS + local_x + run_width
+				if not is_equal_approx(_surface_height(next_x, global_z), top_y):
+					break
+				run_width += 1
+
+			var run_depth := 1
+			while local_z + run_depth < CHUNK_CELLS:
+				var depth_ok := true
+				var next_z := chunk_z * CHUNK_CELLS + local_z + run_depth
+				for offset_x in range(run_width):
+					var next_index := (local_z + run_depth) * CHUNK_CELLS + local_x + offset_x
+					var next_x := chunk_x * CHUNK_CELLS + local_x + offset_x
+					if claimed[next_index] != 0 or not is_equal_approx(_surface_height(next_x, next_z), top_y):
+						depth_ok = false
+						break
+				if not depth_ok:
+					break
+				run_depth += 1
+
+			for offset_z in range(run_depth):
+				for offset_x in range(run_width):
+					claimed[(local_z + offset_z) * CHUNK_CELLS + local_x + offset_x] = 1
+
+			var box := BoxShape3D.new()
+			box.size = Vector3(float(run_width) * CELL_SIZE, top_y, float(run_depth) * CELL_SIZE)
+			var collider := CollisionShape3D.new()
+			collider.name = "BlockShape" if shape_number == 0 else "BlockShape_%03d" % shape_number
+			collider.shape = box
+			collider.position = Vector3(
+				(float(local_x) + float(run_width) * 0.5) * CELL_SIZE,
+				top_y * 0.5,
+				(float(local_z) + float(run_depth) * 0.5) * CELL_SIZE
+			)
+			collision_body.add_child(collider)
+			shape_number += 1
 
 func _build_block_mesh(chunk_x: int, chunk_z: int, shadow_roots: Array[Dictionary]) -> ArrayMesh:
 	var surface := SurfaceTool.new()
