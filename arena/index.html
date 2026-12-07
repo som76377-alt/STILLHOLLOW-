@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#070b13">
+  <title>STILLHOLLOW — Energy Tag Arena</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+  </script>
+</head>
+<body>
+  <main id="game">
+    <div id="hud"><div class="brand">STILLHOLLOW <span>ENERGY TAG</span></div><div class="stats"><span>TAGGED <b id="score">0</b></span><span>SHIELD <b id="shield">100</b></span></div><div id="status">Loading arena…</div></div>
+    <div id="crosshair"><i></i><i></i><i></i><i></i></div>
+    <div id="touch-ui">
+      <div id="move-zone"><div id="joystick"><div id="stick"></div></div><small>MOVE</small></div>
+      <div id="look-zone" aria-label="Drag to look"></div>
+      <div id="actions"><button id="dodge" aria-label="Dodge">DODGE</button><button id="jump" aria-label="Jump">JUMP</button><button id="fire" aria-label="Fire energy tag">TAG <span>●</span></button></div>
+      <div id="look-hint">DRAG RIGHT SIDE TO LOOK</div>
+    </div>
+    <div id="desktop-help">WASD MOVE · MOUSE LOOK · SPACE JUMP · SHIFT DODGE · CLICK ENERGY TAG</div>
+  </main>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
