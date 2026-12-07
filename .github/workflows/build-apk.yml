@@ -33,6 +33,11 @@ jobs:
         run: npm install
       - name: Generate Android project
         run: npx cap add android
+      - name: Force native Android landscape orientation
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="landscape"/' "$MANIFEST"
+          grep -q 'android:screenOrientation="landscape"' "$MANIFEST"
       - name: Sync web assets
         run: npx cap sync android
       - name: Build debug APK
