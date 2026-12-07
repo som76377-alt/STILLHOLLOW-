@@ -5,5 +5,10 @@
   "bundledWebRuntime": false,
   "android": {
     "backgroundColor": "#070b13"
+  },
+  "plugins": {
+    "ScreenOrientation": {
+      "orientation": "landscape"
+    }
   }
 }
