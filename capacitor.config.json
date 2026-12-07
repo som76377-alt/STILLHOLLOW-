@@ -1,0 +1,9 @@
+{
+  "appId": "com.stillhollow.energyarena",
+  "appName": "STILLHOLLOW Energy Tag",
+  "webDir": "arena",
+  "bundledWebRuntime": false,
+  "android": {
+    "backgroundColor": "#070b13"
+  }
+}
