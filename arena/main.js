@@ -131,28 +131,6 @@ try {
   const player = { x: 0, z: 0, y: 1.7, yaw: 0, pitch: 0, vy: 0, score: 0, shield: 100, dashUntil: 0, dashTime: 0 };
   camera.position.set(player.x, player.y, player.z);
 
-  const weapon = new THREE.Group();
-  camera.add(weapon);
-  weapon.position.set(0.38, -0.38, -0.62);
-  weapon.rotation.set(-0.08, -0.12, 0);
-  const weaponDark = new THREE.MeshStandardMaterial({ color: 0x172431, metalness: 0.55, roughness: 0.35 });
-  const weaponSteel = new THREE.MeshStandardMaterial({ color: 0x718096, metalness: 0.65, roughness: 0.3 });
-  const energyAccent = new THREE.MeshStandardMaterial({ color: 0x43dfff, emissive: 0x0d7a9b, emissiveIntensity: 1.8 });
-  function weaponPart(geometry, material, position, rotation) {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(...position);
-    if (rotation) mesh.rotation.set(...rotation);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    weapon.add(mesh);
-    return mesh;
-  }
-  weaponPart(new THREE.BoxGeometry(0.18,0.2,0.62), weaponDark, [0,0,0]);
-  weaponPart(new THREE.BoxGeometry(0.13,0.12,0.34), weaponSteel, [0,0.12,-0.25]);
-  weaponPart(new THREE.CylinderGeometry(0.045,0.055,0.36,12), weaponDark, [0,0.03,-0.48], [Math.PI/2,0,0]);
-  weaponPart(new THREE.BoxGeometry(0.21,0.06,0.18), weaponSteel, [0,-0.11,0.16]);
-  weaponPart(new THREE.BoxGeometry(0.06,0.08,0.3), energyAccent, [0,0.11,-0.2]);
-
   const bots = [];
   const botMaterial = new THREE.MeshStandardMaterial({ color: 0x8aa6b8, roughness: 0.72, metalness: 0.08 });
   const botAccent = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x075985, emissiveIntensity: 0.7 });
@@ -293,42 +271,8 @@ try {
     entity.z = THREE.MathUtils.clamp(entity.z, -48.2, 48.2);
   }
 
-  const raycaster = new THREE.Raycaster();
-  let fireCooldown = 0;
-  let recoil = 0;
-  function fireTag() {
-    if (fireCooldown > 0) return;
-    fireCooldown = 0.24;
-    recoil = 0.08;
-    const direction = new THREE.Vector3(
-      -Math.sin(player.yaw) * Math.cos(player.pitch),
-      Math.sin(player.pitch),
-      -Math.cos(player.yaw) * Math.cos(player.pitch)
-    ).normalize();
-    raycaster.set(camera.position.clone(), direction);
-    raycaster.far = 75;
-    const objects = bots.filter((bot) => bot.alive && bot.root);
-    const hits = [];
-    for (const bot of objects) {
-      bot.root.updateMatrixWorld(true);
-      const hit = raycaster.intersectObject(bot.root, true)[0];
-      if (hit) hits.push({ bot, hit });
-    }
-    const coverHits = raycaster.intersectObjects(coverMeshes, false);
-    hits.sort((a,b) => a.hit.distance - b.hit.distance);
-    if (hits.length && (!coverHits.length || hits[0].hit.distance < coverHits[0].distance)) {
-      const target = hits[0].bot;
-      target.alive = false;
-      target.respawn = 2.8;
-      if (target.root) scene.remove(target.root);
-      player.score += 1;
-      scoreEl.textContent = String(player.score).padStart(2,'0');
-      document.body.classList.add('hit');
-      setTimeout(() => document.body.classList.remove('hit'), 180);
-      statusEl.textContent = 'ENERGY TAG CONFIRMED';
-    } else {
-      statusEl.textContent = 'ENERGY TAG';
-    }
+  function signalPing() {
+    statusEl.textContent = "SIGNAL PING · ARENA ACTIVE";
   }
 
   function respawnBot(bot) {
@@ -353,8 +297,8 @@ try {
     player.dashTime = 0.16;
   }
 
-  $('#fire').addEventListener('pointerdown', (event) => { event.preventDefault(); fireTag(); });
-  $('#fire-left').addEventListener('pointerdown', (event) => { event.preventDefault(); fireTag(); });
+  $('#fire').addEventListener('pointerdown', (event) => { event.preventDefault(); signalPing(); });
+  $('#fire-left').addEventListener('pointerdown', (event) => { event.preventDefault(); signalPing(); });
   $('#jump').addEventListener('pointerdown', (event) => { event.preventDefault(); jump(); });
   $('#dash').addEventListener('pointerdown', (event) => { event.preventDefault(); dash(); });
 
@@ -442,9 +386,6 @@ try {
     camera.position.set(player.x,player.y,player.z);
     camera.rotation.set(player.pitch,player.yaw,0,'YXZ');
     if (player.dashTime > 0) player.dashTime = Math.max(0,player.dashTime-delta);
-    fireCooldown = Math.max(0,fireCooldown-delta);
-    recoil = Math.max(0,recoil-delta*3);
-    weapon.position.z = -0.62 + recoil*0.08;
   }
 
   function updateBots(delta, elapsed) {
