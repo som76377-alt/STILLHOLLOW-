@@ -46,7 +46,7 @@ jobs:
               source = path.read_text()
               updated = source.replace(
                   "mavenCentral()",
-                  "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }\\n        mavenCentral()"
+                  "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }\n        mavenCentral()"
               )
               if updated != source:
                   path.write_text(updated)
