@@ -35,6 +35,22 @@ jobs:
         run: npm run build
       - name: Add Android platform
         run: npx cap add android
+      - name: Lock Android game to landscape
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          source = manifest.read_text()
+          pattern = r'(<activity\\b(?=[^>]*android:name="\\.MainActivity")[^>]*)(>)'
+          match = re.search(pattern, source)
+          if not match:
+              raise SystemExit("Could not find the Capacitor MainActivity in AndroidManifest.xml")
+          opening = re.sub(r'\\s+android:screenOrientation="[^"]*"', "", match.group(1))
+          replacement = opening + ' android:screenOrientation="landscape">'
+          manifest.write_text(source[:match.start()] + replacement + source[match.end():])
+          print("Configured MainActivity screen orientation: landscape")
+          PY
       - name: Sync Capacitor
         run: npx cap sync android
       - name: Configure Google-hosted Maven Central mirror
