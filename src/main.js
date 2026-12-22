@@ -181,8 +181,9 @@ function inputAxis() {
 
 async function loadAssets() {
   const char = await SceneLoader.ImportMeshAsync("", "./assets/kenney/", "character.glb", scene);
-  const root=new TransformNode("kenney-adventurer",scene);
-  char.meshes.forEach(m=>{if(m!==scene.meshes[0] && m.parent===null)m.parent=root;});
+  const root=char.meshes[0];
+  root.name="kenney-adventurer";
+  root.parent=playerRoot;
   root.scaling.setAll(.82);
   root.position.y=0;
   playerVisual=root;
@@ -191,7 +192,7 @@ async function loadAssets() {
   const grass = await SceneLoader.ImportMeshAsync("", "./assets/kenney/", "grass.glb", scene);
   grass.meshes.forEach(m=>{if(m instanceof Mesh){if(!grassPrototype)grassPrototype=m;}});
   if(grassPrototype){
-    grassPrototype.setEnabled(false);
+    grassPrototype.isVisible=false;
     grassPrototype.isPickable=false;
     grassPrototype.material=grassPrototype.material||mats.leaf;
     grassPrototype.parent=world;
