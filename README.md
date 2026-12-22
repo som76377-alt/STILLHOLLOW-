@@ -24,4 +24,6 @@ The **STILLHOLLOW Meadow Android** GitHub Actions workflow imports the web build
 
 The Kenney GLB models are copied into Vite's public asset directory so they are packaged in both browser and Android builds.
 
+The grass instancer selects the imported mesh geometry rather than the glTF scene root.
+
 The visual style is a stylized, softly lit 2.5D meadow with procedural rolling terrain, chunk streaming, wind-swaying grass, drifting clouds, wildflowers, and smooth acceleration/jump movement.
