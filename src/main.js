@@ -18,7 +18,7 @@ scene.skipPointerMovePicking = true;
 
 // Fixed 2.5D isometric view: orthographic projection removes perspective
 // distortion and keeps the diamond-shaped world visually consistent.
-const camera = new ArcRotateCamera("isometric-follow-camera", -Math.PI / 4, Math.acos(1 / Math.sqrt(3)), 30, new Vector3(0, 1.1, 0), scene);
+const camera = new ArcRotateCamera("isometric-follow-camera", -Math.PI / 4, Math.PI / 3, 30, new Vector3(0, 1.1, 0), scene);
 camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
 camera.lowerRadiusLimit = 24;
 camera.upperRadiusLimit = 42;
@@ -174,7 +174,7 @@ for(let i=0;i<9;i++) clouds.push(makeCloud((Math.random()-.5)*150,15+Math.random
 function makePhysicsForge() {
   // A small, fully modelled 3D landmark. The orthographic isometric camera
   // and depth buffer provide real occlusion as the player walks around it.
-  const x=8, z=-7, y=terrainHeight(x,z);
+  const x=6, z=-5, y=terrainHeight(x,z);
   const root=new TransformNode("physics-forge",scene);
   root.position.set(x,y,z);
   root.parent=world;
