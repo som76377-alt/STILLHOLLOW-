@@ -22,4 +22,6 @@ The **STILLHOLLOW Meadow Android** GitHub Actions workflow imports the web build
 - Source: https://github.com/KenneyNL/Starter-Kit-3D-Platformer
 - Code repository's included Kenney MIT license covers the starter-kit code; its included 3D assets are CC0 1.0.
 
+The Kenney GLB models are copied into Vite's public asset directory so they are packaged in both browser and Android builds.
+
 The visual style is a stylized, softly lit 2.5D meadow with procedural rolling terrain, chunk streaming, wind-swaying grass, drifting clouds, wildflowers, and smooth acceleration/jump movement.
