@@ -240,11 +240,11 @@ function start() {
   engine.runRenderLoop(()=>{
     const dt=Math.min(engine.getDeltaTime()/1000,.04); clock.t+=dt;
     const axis=inputAxis();
-    const desiredX=axis.x*player.speed, desiredZ=axis.y*player.speed;
+    const desiredX=axis.x*player.speed, desiredZ=axis.z*player.speed;
     const accel=player.grounded?17:7;
     player.velocity.x=Scalar.Lerp(player.velocity.x,desiredX,1-Math.exp(-accel*dt));
     player.velocity.z=Scalar.Lerp(player.velocity.z,desiredZ,1-Math.exp(-accel*dt));
-    if(Math.abs(axis.x)+Math.abs(axis.y)<.02){player.velocity.x*=Math.exp(-5.2*dt);player.velocity.z*=Math.exp(-5.2*dt);}
+    if(Math.abs(axis.x)+Math.abs(axis.z)<.02){player.velocity.x*=Math.exp(-5.2*dt);player.velocity.z*=Math.exp(-5.2*dt);}
     if(jumpQueued && player.grounded && player.jumpLock<=0){player.velocity.y=7.2;player.grounded=false;player.jumpLock=.18;toast("A LITTLE HOP");}
     jumpQueued=false; player.jumpLock-=dt;
     player.velocity.y-=18.5*dt;
