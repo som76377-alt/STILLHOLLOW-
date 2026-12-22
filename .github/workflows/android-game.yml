@@ -2,7 +2,7 @@ name: STILLHOLLOW Meadow Android
 
 on:
   push:
-    branches: [main, "feat/infinite-meadow-phaser"]
+    branches: [main, "feat/infinite-meadow-phaser", "feat/stillhollow-isometric-world"]
   workflow_dispatch:
 
 permissions:
@@ -42,11 +42,11 @@ jobs:
           import re
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           source = manifest.read_text()
-          pattern = r'(<activity\\b(?=[^>]*android:name="\\.MainActivity")[^>]*)(>)'
+          pattern = r'(<activity\b(?=[^>]*android:name="\.MainActivity")[^>]*)(>)'
           match = re.search(pattern, source)
           if not match:
               raise SystemExit("Could not find the Capacitor MainActivity in AndroidManifest.xml")
-          opening = re.sub(r'\\s+android:screenOrientation="[^"]*"', "", match.group(1))
+          opening = re.sub(r'\s+android:screenOrientation="[^"]*"', "", match.group(1))
           replacement = opening + ' android:screenOrientation="landscape">'
           manifest.write_text(source[:match.start()] + replacement + source[match.end():])
           print("Configured MainActivity screen orientation: landscape")
