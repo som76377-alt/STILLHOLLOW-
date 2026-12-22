@@ -1,4 +1,5 @@
 name: STILLHOLLOW Meadow Android
+# The isometric world branch uses the same Android packaging and landscape manifest checks.
 
 on:
   push:
