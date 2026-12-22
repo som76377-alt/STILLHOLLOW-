@@ -64,7 +64,7 @@ let grassPrototype = null;
 let grassInstances = [];
 let decor = [];
 const CHUNK = 42;
-const RANGE = 2;
+const RANGE = 1;
 const chunks = new Map();
 const clock = { t: 0 };
 const player = { velocity: new Vector3(0,0,0), grounded: true, jumpLock: 0, facing: 0, speed: 5.4, bob: 0 };
@@ -180,22 +180,44 @@ function inputAxis() {
 }
 
 async function loadAssets() {
-  const char = await SceneLoader.ImportMeshAsync("", "./assets/kenney/", "character.glb", scene);
-  const root=char.meshes[0];
-  root.name="kenney-adventurer";
-  root.parent=playerRoot;
-  root.scaling.setAll(.82);
-  root.position.y=0;
-  playerVisual=root;
-  playerAnimations=char.animationGroups||[];
-  playerAnimations.forEach(a=>a.start(true));
-  const grass = await SceneLoader.ImportMeshAsync("", "./assets/kenney/", "grass.glb", scene);
-  grass.meshes.forEach(m=>{if(m instanceof Mesh && m.geometry && m.getTotalVertices()>0){if(!grassPrototype)grassPrototype=m;}});
-  if(grassPrototype){
-    grassPrototype.isVisible=false;
-    grassPrototype.isPickable=false;
-    grassPrototype.material=grassPrototype.material||mats.leaf;
-    grassPrototype.parent=world;
+  // The game is already running while optional models load. A slow or unavailable
+  // asset request must never hold the player on the startup screen.
+  try {
+    const char = await SceneLoader.ImportMeshAsync("", "./assets/kenney/", "character.glb", scene);
+    for (const child of playerRoot.getChildren()) {
+      if (child.name.startsWith("wanderer-")) child.dispose();
+    }
+    const root=char.meshes[0];
+    root.name="kenney-adventurer";
+    root.parent=playerRoot;
+    root.scaling.setAll(.82);
+    root.position.y=0;
+    playerVisual=root;
+    playerAnimations=char.animationGroups||[];
+    playerAnimations.forEach(a=>a.start(true));
+  } catch(err) {
+    console.warn("Kenney character unavailable; keeping fallback character",err);
+  }
+  try {
+    const grass = await SceneLoader.ImportMeshAsync("", "./assets/kenney/", "grass.glb", scene);
+    grass.meshes.forEach(m=>{if(m instanceof Mesh && m.geometry && m.getTotalVertices()>0){if(!grassPrototype)grassPrototype=m;}});
+    if(grassPrototype){
+      grassPrototype.isVisible=false;
+      grassPrototype.isPickable=false;
+      grassPrototype.material=grassPrototype.material||mats.leaf;
+      grassPrototype.parent=world;
+      // Replace nearby chunks once so the newly loaded grass is instanced into them.
+      for(const tile of chunks.values()) {
+        tile.ground.dispose();
+        for(const m of [...tile.grass,...tile.flowers,...tile.props]) m.dispose();
+      }
+      chunks.clear();
+      grassInstances=[];
+      lastChunkX=99999; lastChunkZ=99999;
+      updateChunks();
+    }
+  } catch(err) {
+    console.warn("Kenney grass unavailable; continuing with meadow ground and flowers",err);
   }
 }
 function makeFallbackPlayer() {
@@ -207,23 +229,22 @@ function makeFallbackPlayer() {
   playerVisual=playerRoot;
 }
 
-async function start() {
+function start() {
   setupInput();
-  try { await loadAssets(); } catch(err) { console.warn("Kenney models unavailable; using local fallback",err); makeFallbackPlayer(); }
-  if(playerVisual && playerVisual.parent!==playerRoot) playerVisual.parent=playerRoot;
-  if(playerVisual!==playerRoot){playerVisual.position.y=0;playerVisual.rotationQuaternion=null;}
+  // Render a playable fallback immediately; network/asset loading is non-blocking.
+  makeFallbackPlayer();
   updateChunks();
-  document.getElementById("loading").classList.add("done");
   const hint=document.getElementById("hint");
   if(window.matchMedia("(pointer:coarse)").matches) hint.textContent="DRAG THE JOYSTICK TO WANDER";
+  document.getElementById("loading").classList.add("done");
   engine.runRenderLoop(()=>{
     const dt=Math.min(engine.getDeltaTime()/1000,.04); clock.t+=dt;
     const axis=inputAxis();
-    const desiredX=axis.x*player.speed, desiredZ=axis.z*player.speed;
+    const desiredX=axis.x*player.speed, desiredZ=axis.y*player.speed;
     const accel=player.grounded?17:7;
     player.velocity.x=Scalar.Lerp(player.velocity.x,desiredX,1-Math.exp(-accel*dt));
     player.velocity.z=Scalar.Lerp(player.velocity.z,desiredZ,1-Math.exp(-accel*dt));
-    if(Math.abs(axis.x)+Math.abs(axis.z)<.02){player.velocity.x*=Math.exp(-5.2*dt);player.velocity.z*=Math.exp(-5.2*dt);}
+    if(Math.abs(axis.x)+Math.abs(axis.y)<.02){player.velocity.x*=Math.exp(-5.2*dt);player.velocity.z*=Math.exp(-5.2*dt);}
     if(jumpQueued && player.grounded && player.jumpLock<=0){player.velocity.y=7.2;player.grounded=false;player.jumpLock=.18;toast("A LITTLE HOP");}
     jumpQueued=false; player.jumpLock-=dt;
     player.velocity.y-=18.5*dt;
@@ -245,6 +266,7 @@ async function start() {
     for(const c of clouds){c.position.x+=c.metadata.drift*dt;if(c.position.x>90)c.position.x=-90;}
     scene.render();
   });
+  loadAssets();
 }
 let toastTimer;
 function toast(message){const el=document.getElementById("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),950);}
