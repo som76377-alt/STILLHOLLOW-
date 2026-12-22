@@ -1,0 +1,77 @@
+name: STILLHOLLOW Android
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stillhollow-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android-debug:
+    name: Import, smoke test and export Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Import Godot resources
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            barichello/godot-ci:4.7.2 \
+            bash -lc 'set -euo pipefail; timeout 240s godot --headless --editor --path . --quit'
+
+      - name: Run project smoke test
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            barichello/godot-ci:4.7.2 \
+            bash -lc 'set -euo pipefail; timeout 240s godot --headless --path . --script res://tests/smoke_test.gd'
+
+      - name: Export Android debug APK
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/build"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            barichello/godot-ci:4.7.2 \
+            bash -lc 'set -euo pipefail; timeout 360s godot --headless --verbose --path . --export-debug "Android" "/workspace/build/STILLHOLLOW-debug.apk" 2>&1 | tee /workspace/build/export.log; test -s /workspace/build/STILLHOLLOW-debug.apk'
+
+      - name: Verify APK signature
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            barichello/godot-ci:4.7.2 \
+            bash -lc 'set -euo pipefail; /usr/lib/android-sdk/build-tools/33.0.2/apksigner verify --verbose /workspace/build/STILLHOLLOW-debug.apk'
+
+      - name: Upload APK and export log
+        uses: actions/upload-artifact@v4
+        with:
+          name: STILLHOLLOW-Android-debug
+          path: |
+            build/STILLHOLLOW-debug.apk
+            build/export.log
+          if-no-files-found: error
+          retention-days: 7
