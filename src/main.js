@@ -2,7 +2,7 @@ import "@babylonjs/loaders/glTF";
 import {
   Engine, Scene, Camera, Vector3, Color3, Color4, HemisphericLight, DirectionalLight,
   ArcRotateCamera, MeshBuilder, StandardMaterial, TransformNode, Mesh,
-  VertexData, Quaternion, Scalar, Animation, SceneLoader
+  VertexData, Quaternion, Scalar, Animation, SceneLoader, DynamicTexture
 } from "@babylonjs/core";
 import "./style.css";
 
