@@ -190,7 +190,7 @@ async function loadAssets() {
   playerAnimations=char.animationGroups||[];
   playerAnimations.forEach(a=>a.start(true));
   const grass = await SceneLoader.ImportMeshAsync("", "./assets/kenney/", "grass.glb", scene);
-  grass.meshes.forEach(m=>{if(m instanceof Mesh){if(!grassPrototype)grassPrototype=m;}});
+  grass.meshes.forEach(m=>{if(m instanceof Mesh && m.geometry && m.getTotalVertices()>0){if(!grassPrototype)grassPrototype=m;}});
   if(grassPrototype){
     grassPrototype.isVisible=false;
     grassPrototype.isPickable=false;
