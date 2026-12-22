@@ -1,11 +1,7 @@
 # Asset catalog
 
-Maintain one entry per supplied or third-party asset. Use this template:
-
-| Asset | Production path | Type | Intended use | Source / creator | License / permission | Status |
-|---|---|---|---|---|---|---|
-| — | — | — | — | — | — | No production assets added yet |
-
-Status suggestions: `inbox`, `inspected`, `approved`, `in-game`, `deprecated`.
-
-Keep private or sensitive material out of this repository. Do not add assets unless the project has permission to use and redistribute them as required.
+| Asset | Local path | Source | Rights |
+|---|---|---|---|
+| Kenney character model | `assets/kenney/character.glb` | [Kenney Starter Kit 3D Platformer](https://github.com/KenneyNL/Starter-Kit-3D-Platformer) | CC0 1.0 |
+| Kenney grass model | `assets/kenney/grass.glb` | [Kenney Starter Kit 3D Platformer](https://github.com/KenneyNL/Starter-Kit-3D-Platformer) | CC0 1.0 |
+| Kenney starter-kit license | `assets/kenney/LICENSE.md` | [Kenney Starter Kit 3D Platformer](https://github.com/KenneyNL/Starter-Kit-3D-Platformer) | MIT for code; bundled 3D assets are CC0 1.0 |

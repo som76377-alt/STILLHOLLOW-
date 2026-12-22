@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#b8d7d1">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>STILLHOLLOW — Meadow</title>
+</head>
+<body>
+  <main id="game-shell">
+    <canvas id="renderCanvas" aria-label="STILLHOLLOW meadow game"></canvas>
+    <div id="vignette"></div>
+    <div id="hud">
+      <div class="brand"><span class="brand-mark">✳</span><span>STILLHOLLOW</span><small>THE MEADOW</small></div>
+      <div class="hint" id="hint">WASD / ARROWS TO WALK <span>•</span> SPACE TO JUMP</div>
+      <div class="coords" id="coords">MEADOW · 000, 000</div>
+    </div>
+    <div id="mobile-controls">
+      <div id="stick-zone"><div id="stick-base"><div id="stick-knob"></div></div></div>
+      <button id="jump" aria-label="Jump">↑</button>
+    </div>
+    <div id="loading"><div class="loading-mark">✳</div><div class="loading-title">STILLHOLLOW</div><div class="loading-sub">Waking the meadow…</div><div class="loading-track"><i></i></div></div>
+    <div id="toast" aria-live="polite"></div>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
