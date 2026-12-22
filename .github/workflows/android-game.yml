@@ -37,6 +37,24 @@ jobs:
         run: npx cap add android
       - name: Sync Capacitor
         run: npx cap sync android
+      - name: Configure Google-hosted Maven Central mirror
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          changed = 0
+          for path in Path("android").rglob("*.gradle"):
+              source = path.read_text()
+              updated = source.replace(
+                  "mavenCentral()",
+                  "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }\\n        mavenCentral()"
+              )
+              if updated != source:
+                  path.write_text(updated)
+                  changed += 1
+          if changed == 0:
+              raise SystemExit("No Maven Central repositories found in generated Android Gradle files")
+          print(f"Configured Google Maven Central mirror in {changed} Gradle file(s)")
+          PY
       - name: Build debug APK
         run: |
           cd android
